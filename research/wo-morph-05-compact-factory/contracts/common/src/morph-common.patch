@@ -1,0 +1,22 @@
+--- a/lib.rs
++++ b/lib.rs
+@@ -11,0 +12 @@
++pub mod atomic_factory;
+@@ -909,1 +909,1 @@
+-fn verify_factory_signatures_for_digest(
++pub fn verify_factory_signatures_for_digest(
+@@ -923,0 +924,14 @@
++/// Experimental lock helper sharing Morph's canonical secp256k1 prehash verifier.
++pub fn verify_secp256k1_prehash(
++    pubkey: &[u8],
++    signature: &[u8],
++    digest: &[u8; BYTE32_LEN],
++) -> Result<()> {
++    let verifying_key = VerifyingKey::from_sec1_bytes(pubkey)
++        .map_err(|_| ScriptError::ParticipantWitnessEncoding)?;
++    let signature =
++        Signature::try_from(signature).map_err(|_| ScriptError::ParticipantWitnessEncoding)?;
++    verifying_key
++        .verify_prehash(digest, &signature)
++        .map_err(|_| ScriptError::InvalidParticipantSignature)
++}

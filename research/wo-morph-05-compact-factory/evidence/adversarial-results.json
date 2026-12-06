@@ -1,0 +1,66 @@
+{
+  "source_revision": "312439a90d0f6f3460d304d5b6d835d03a082ce5",
+  "vm": {
+    "command": "scripts/reproduce-vm.sh",
+    "passed": 7,
+    "failed": 0,
+    "cases": [
+      "authenticated_creation_and_activation",
+      "initial recovery without new participant signatures",
+      "three signed allocations; older publication and higher correction",
+      "context replay, altered allocation, missing/invalid signatures",
+      "counterfeit or missing Vault authority and incompatible legacy witnesses",
+      "payout identity, amount, capacity, zero entitlement, and carrier refund checks"
+    ]
+  },
+  "real_node": [
+    {
+      "observed": "RPC -302 Immature(Inputs[0])",
+      "case": "settlement before relative-block maturity"
+    },
+    {
+      "observed": "RPC -301 Resolve Unknown on spent State input",
+      "case": "correction confirmed before stale finalization"
+    },
+    {
+      "observed": "RPC -301 Resolve Unknown on spent State input",
+      "case": "finalization confirmed before late correction"
+    },
+    {
+      "observed": "RPC -301 Resolve Unknown on spent State input",
+      "case": "duplicate canonical settlement"
+    },
+    {
+      "observed": "State Type error 50; external Fee Lock required",
+      "case": "participant payout used for fee"
+    }
+  ],
+  "controlled_forks": [
+    {
+      "observed": "State and Vault restored; observer restarted and persisted correction re-submitted, included, and maturity restarted",
+      "case": "confirmed higher correction orphaned"
+    },
+    {
+      "observed": "RPC -302 Immature",
+      "case": "settlement attempted before renewed delay"
+    },
+    {
+      "observed": "State and Vault restored; same signed settlement replayed and committed on adopted branch; later duplicate rejected on spent input",
+      "case": "confirmed settlement orphaned"
+    }
+  ],
+  "limitations": [
+    "a signed certificate withheld before complete delivery is unavailable",
+    "a complete higher certificate not confirmed before competing settlement is not enforced",
+    "external authenticated fee availability is required",
+    "controlled two-node fork results are not universal reorganization guarantees"
+  ],
+  "reference_transaction_hashes": {
+    "candidate_deployment": "0x5ff4d22f4ea3e2dbf3d382c204cacf19ab6e4959cd5bb6362e1c54897509e52b",
+    "correction_state_3": "0xeeb95e9e6447277a0e612749ad7c65e8a5e72f990c1456c3535c3462d581a604",
+    "mature_settlement": "0x133a583914a2785e8a55b4a76b5034255629e649ec386d8780ce6151eb564878",
+    "correction_orphaned_block": "0x6e108fe80e8ac6b72834ed0e43500a35a997844f7e6b6ad97569c1b5705b33c0",
+    "settlement_orphaned_block": "0xb857dab0f11f788776032a291cb898dfeb8890bf65591e2dba448c5fe7acbdcb",
+    "settlement_replay_block": "0xf4f54c54bf5197a062f20aa78fe83e973835156208f1116b09468a7a25c3b510"
+  }
+}
