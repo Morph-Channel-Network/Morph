@@ -38,6 +38,8 @@ The three candidate contract sources are unchanged from the qualified WO05 candi
 
 ## Verification
 
+**Publication harness status:** The experimental candidate passed the original WO-MORPH-05 CKB-VM and controlled local real-node qualifications summarized below. The adapted publication harness in this package has not been independently compiled or rerun, so the reproduction commands below are not independently verified end to end. A focused compile attempt did not produce a completed build result. The recorded qualification is prior evidence for the candidate, not a fresh run of these packaged scripts.
+
 The isolated CKB-VM workload passed 7 tests. It used Morph's hashing, participant-commitment, signature, capacity, and relative-block primitives. The linked testtool lifecycle covered authenticated creation and activation, initial recovery without new participant signatures, three signed allocation states, older-state publication and higher correction, settlement, payout capacity boundaries, and malformed, replayed, altered, missing-authority, and incompatible-witness cases.
 
 The local CKB v0.210.0 lifecycle committed code deployment, root funding, activation, older-state publication, correction to state 3, and atomic settlement. It also demonstrated initial recovery without fresh participant signatures, premature settlement rejection, a spent-input stale-settlement rejection, duplicate-spend rejection, and rejection when fees were diverted from participant payouts.
@@ -101,7 +103,7 @@ unshare --user --map-root-user --net --fork \
   bash research/wo-morph-05-compact-factory/scripts/reproduce-forks.sh
 ~~~
 
-Expected results: 7 passing VM tests; State bytes/capacity of 628/766 CKB; successful funded lifecycle and both controlled fork recovery cases; actual node rejections for premature settlement and duplicate custody spends. Fresh transaction hashes and signature-dependent cycles will differ.
+Previously recorded qualification results: 7 passing VM tests; State bytes/capacity of 628/766 CKB; successful funded lifecycle and both controlled fork recovery cases; actual node rejections for premature settlement and duplicate custody spends. These are the original candidate's recorded results, not independently reproduced results from the adapted publication harness. Fresh transaction hashes and signature-dependent cycles will differ.
 
 ## Package map
 

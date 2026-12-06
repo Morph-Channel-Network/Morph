@@ -20,6 +20,8 @@ The compact State retains the complete signed certificate and both full payout S
 
 The package includes the targeted CKB-VM workload, isolated CKB v0.210.0 runner, controlled two-node fork runner, selected machine-readable measurements, artifact hashes, and an architecture decision record. The recorded qualification passed 7 VM tests and demonstrated the funded lifecycle, premature and duplicate-spend rejection, correction reorganization recovery, and settlement reorganization replay in the tested local setup.
 
+The experimental candidate passed the original WO-MORPH-05 CKB-VM and controlled local real-node qualifications represented by the included evidence. The adapted publication harness has not been independently compiled or rerun; its reproduction commands have not been verified end to end. A focused compile attempt did not produce a completed build result. The included qualification evidence is from the original candidate runs, not a fresh run of this packaged harness.
+
 The package contains no contract changes under Morph's production directories. Reproduction uses fresh local test assets and OS-generated ephemeral research keys.
 
 ### Limitations
