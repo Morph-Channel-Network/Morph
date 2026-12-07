@@ -1,6 +1,6 @@
 # WO-MORPH-06 — Non-terminal Factory adjudication
 
-**Checkpoint: PARTIAL.** The architecture and bounded model have been corrected per WO-MORPH-06B. Nine focused deterministic adversarial tests are authored. The pinned `biscuit-auth` dependency resolved from the locked Git revision in a Linux-native checkout, and compilation started; the model test binary has not yet been observed because the native linker is blocked in an uninterruptible `D` state. No production contract directory was changed and no CKB-VM implementation was started.
+**Bounded model qualification: PASS (9/9 tests). WO-MORPH-06 remains PARTIAL.** The model passed on the pinned Rust 1.95.0 toolchain using a fresh target directory on Ubuntu ext4. The architecture remains a draft: no CKB-VM integration or production contract change is included.
 
 ## Contents
 
@@ -24,22 +24,34 @@ There are nine test cases across seven modules:
 - Lifecycle: sequence 1 from `OPEN` zero, premature withdrawal rejection, higher-state correction, older-certificate rejection, challenge restart, fresh fees, maturity and atomic height/revision overflow.
 - Authorization: opening N-of-N witness verification, invalid signatures, wrong deployment/membership, durable signer reservation and same-sequence conflict in a reachable `CHALLENGING` state.
 - Fallback: authenticated initial root funding, permissionless first-epoch fallback, and a later epoch fallback when no sequence-1 certificate was completed.
-- Proofs: actual compact proof verification, tampered sibling, stale root, refreshed zero claim and replay rejection with new touched-member authority. Bob's proof is rebuilt and verified against the retained rights root after Alice exits before child creation.
+- Proofs: actual compact proof verification, tampered sibling, stale root, refreshed zero claim and replay rejection with new touched-member authority. After Alice exits, Bob's proof verifies against the current source root for child creation; the consumed proof fails against the reduced successor root, where a refreshed proof verifies Bob's remaining 3,000 CKB claim.
 - Backing: authenticated excessive allocation rejected specifically by backing, wrong owner/kind/asset/namespace, missing right, noncanonical order, root mismatch and overflow.
 - Custody context: updated Vault commitment/OutPoint after Alice's withdrawal and Bob's child creation; successor epoch binds actual reduced custody; old context, old certificate and old exact-State approval fail; revision remains monotonic; deposit rotates custody.
 - Recovery: withheld final certificate and incomplete receipt delivery, controlled rollback with a fresh fee, and atomic overflow failures.
 
-These are test assertions in source. None is reported as passing until a successful execution is observed.
+All nine cases below were observed passing. They validate the bounded host model only.
 
 ## Verification record
 
 | Command / observation | Result |
 |---|---|
-| `rustup run 1.95.0-x86_64-pc-windows-msvc rustfmt --edition 2024 --check` on the test entry, support model and seven modules | PASS |
-| `wsl.exe --cd /home/timot/wo-morph-06b-build -e /usr/bin/env CARGO_TARGET_DIR=/home/timot/wo-morph-05/host-target RUSTC=/home/timot/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin/rustc RUSTDOC=/home/timot/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin/rustdoc /home/timot/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin/cargo test --locked -p morph-core --test wo_morph_06_model` | **BLOCKED before test execution.** Cargo fetched the exact locked `biscuit-auth` revision `21e650f31a8521af575f968925acbb56486172f9` and began compilation on `/home` (ext4) with the pinned Rust 1.95 toolchain and the WO-MORPH-05 `host-target` cache. The `collect2` linkers for Morph build scripts entered uninterruptible `D` state (`d_alloc_parallel`) while resolving paths under that cache. The Cargo client was interrupted; linker tasks remained in `D` state. No test binary or test result was observed, and no second build was started. |
-| Prior WO-MORPH-06A Windows and `/mnt/c` attempts | Historical blockers: Windows build-script launch failed with `0xc0000135`; Linux attempts inherited `/mnt/c` as the working directory and entered `D` state. They were left untouched. |
+| Post-restart WSL diagnostics | PASS: Ubuntu responsive; `/home` is ext4 on `/dev/sdd`, 896 GiB available and 1% inode use; about 14 GiB memory available. Previous Morph linker PIDs and Docker unregister process were absent. Active Twillby/Fiber/CKB services were inventoried and preserved. `docker-desktop` remains registered but stopped. |
+| `rustc` compile/link probe in `/home/timot/wo-morph-06c-link-probe` | PASS on pinned `rustc 1.95.0`; native ELF linked and executed. |
+| `CARGO_TARGET_DIR=/home/timot/wo-morph-06c-target-final CARGO_BUILD_JOBS=4 cargo test --locked -p morph-core --test wo_morph_06_model -- --nocapture` from a clean Linux-native archive of the locally corrected research commit (based on `204b4dcfb59ad0ec5b6fe9946977a740a859155f`) | **PASS: 9 passed, 0 failed.** Existing Cargo registry/Git caches were reused; the target directory was fresh. `Cargo.lock` and pinned dependencies were unchanged. |
 
-The corrected Linux attempt used a fresh source copy rooted at `/home/timot/wo-morph-06b-build`. Existing stalled Cargo/Git/copy processes and active WSL runtimes were inspected and preserved. The previous `host-target` cache had no active users before this run. The exact dependency and lockfile were not changed.
+Individual test results:
+
+- PASS `authorization::opening_requires_ordered_n_of_n_and_signer_reservations_survive_restart`
+- PASS `backing::fully_signed_excessive_allocation_is_rejected_by_backing_and_failures_are_atomic`
+- PASS `custody_context::successor_epoch_inherits_post_withdrawal_child_custody_and_deposit_updates_outpoints`
+- PASS `fallback::funding_and_every_open_epoch_have_permissionless_authenticated_fallback`
+- PASS `lifecycle::lifecycle_accepts_sequence_one_and_restarts_maturity_on_higher_correction`
+- PASS `lifecycle::correction_height_and_maturity_revision_overflows_are_atomic`
+- PASS `proofs::compact_proofs_prove_exact_leaf_membership_and_stale_or_tampered_proofs_fail`
+- PASS `recovery::withheld_certificates_incomplete_child_receipts_and_controlled_rollback_are_explicit`
+- PASS `recovery::rejected_overflow_transitions_leave_canonical_state_unchanged`
+
+The first compile exposed model-only defects: Morph's one-parameter `Result<T>` alias shadowed `std::result::Result`; several multipart transcripts were passed to Morph's byte-slice `blake2b256` as if it accepted a slice of parts; child signature output types were underconstrained; and the custody-context test called an undefined `canonical_revision` helper. After those were corrected, the first execution exposed a bad proof assertion: it checked a child transition's consumed source proof against the successor root. The corrected test proves source membership, rejects that proof against the successor root, and verifies a fresh proof for Bob's reduced entitlement. Security authorization conditions were not weakened.
 
 ## Resource estimate and checkpoint limits
 

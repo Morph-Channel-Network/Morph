@@ -19,10 +19,18 @@ fn successor_epoch_inherits_post_withdrawal_child_custody_and_deposit_updates_ou
     assert!(!verify_proof(s.rights_root, &bob_pre_exit_proof));
     assert_eq!(s.rights, allocation([0, 4000 * CKB, 3000 * CKB]));
 
+    let child_source_root = s.rights_root;
     let (child, bob_proof) = materialise_bob_1k(&mut s, &ps).unwrap();
     assert_eq!(bob_proof.right.id, claim(BOB, 0).id);
     assert_eq!(bob_proof.right.quantity, 4000 * CKB);
-    assert!(verify_proof(s.rights_root, &bob_proof));
+    assert!(verify_proof(child_source_root, &bob_proof));
+    assert!(
+        !verify_proof(s.rights_root, &bob_proof),
+        "the consumed pre-child proof must not authorize against the reduced successor root"
+    );
+    let bob_successor_proof = compact_proof(&s, BOB);
+    assert_eq!(bob_successor_proof.right.quantity, 3000 * CKB);
+    assert!(verify_proof(s.rights_root, &bob_successor_proof));
     assert_eq!(child.custody.business(), (1000 * CKB) as u64);
     assert_eq!(child.custody.reserve(), VAULT_FLOOR);
     assert_eq!(child.child_rights, [500 * CKB, 500 * CKB]);
@@ -119,5 +127,5 @@ fn successor_epoch_inherits_post_withdrawal_child_custody_and_deposit_updates_ou
     assert_eq!(s.rights, allocation([0, 3100 * CKB, 3000 * CKB]));
     assert_ne!(s.custody.commitment(), old_commit);
     assert_ne!(s.custody.outpoints[0], old_vault);
-    assert_eq!(canonical_revision(&s), prior_revision + 4);
+    assert_eq!(s.canonical_revision, prior_revision + 4);
 }

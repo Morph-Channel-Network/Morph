@@ -1,6 +1,6 @@
 # WO-MORPH-06 — Architecture decision draft
 
-**Status: PARTIAL — the corrected model is authored, but successful test execution has not been observed.** This is a bounded host-side policy model, not an upstream contract change or a production approval.
+**Status: PARTIAL — the corrected bounded host model passes all nine deterministic tests; the architecture remains a draft.** This is not an upstream contract change or a production approval.
 
 ## Decision
 
@@ -67,7 +67,7 @@ The deterministic model uses `FactoryRight`, canonical `Ord` ordering, `factory_
 
 `OpenEpoch`, `Publish`, `Correct`, and `Mature` are phase-policy transitions only. They are not existing Morph wire operations. They should become explicit new versioned Factory State witness frames with shared Type/Vault verification, exact source-State binding, complete rights data, and output State equality checks. `Mature` must be a narrowly defined permissionless State-only operation; it must not call the normal `MORPHFS!` signed metadata update or consume the Vault manifest.
 
-The executable tests model updated synthetic Vault OutPoints and custody commitments after Alice's withdrawal, Bob's child materialisation, and a later deposit. These hashes model lineage but are not hashes of constructed CKB transactions. Alice's withdrawal and Bob's child transition verify Morph's canonical compact sparse proofs against the current root; Bob's proof is rebuilt after Alice's root change. The model cryptographically checks the child recovery and delivery signatures over the complete bounded intent, but it does not construct Morph's `FactoryMaterialisationIntent` wire codec. Production integration must build a real `FactoryMultiAssetReducedRelease` and `FactoryMultiAssetMaterialisation`, then run the existing host validator and CKB-VM Factory Type/Vault scripts.
+The executable tests model updated synthetic Vault OutPoints and custody commitments after Alice's withdrawal, Bob's child materialisation, and a later deposit. These hashes model lineage but are not hashes of constructed CKB transactions. Alice's withdrawal verifies a compact proof against the opening root. Bob's post-Alice proof verifies against the current source root and authorizes child creation; the consumed proof then fails against the reduced successor root, while a freshly reconstructed proof verifies Bob's remaining claim. The model cryptographically checks the child recovery and delivery signatures over the complete bounded intent, but it does not construct Morph's `FactoryMaterialisationIntent` wire codec. Production integration must build a real `FactoryMultiAssetReducedRelease` and `FactoryMultiAssetMaterialisation`, then run the existing host validator and CKB-VM Factory Type/Vault scripts.
 
 ## Bounded resource estimate
 
@@ -87,6 +87,12 @@ For this fixed three-member / three-claim profile, the model transcript is rough
 - Model fee availability is not transaction-level fee funding authentication. Deposits and child capacity are also represented as bounded state changes, not verified packed CKB inputs and outputs.
 - The model uses a fixed three-member, one-native-CKB-asset, one-claim-per-member fixture. It does not establish token/Vault scaling, membership changes, threshold signing, parallel claims, virtual channels, production key policy, or deployment governance.
 - Before CKB-VM work, prove backing and retained occupied capacity for every allowed allocation and child/release geometry. A signed root alone cannot reconstruct the complete rights set or prove a payout is executable.
+
+## WO-MORPH-06C model qualification
+
+The qualification started from source commit `204b4dcfb59ad0ec5b6fe9946977a740a859155f`. Compilation found model-only type and hashing errors: `morph_core::*` exports a one-parameter `Result<T>` alias, Morph's `blake2b256` accepts one byte slice rather than a slice of byte-slice parts, and the child signature result type needed to be explicit. The custody-context test also referred to an undefined `canonical_revision` helper. These were corrected in the research test model. The first executed run then exposed a proof assertion against the wrong root: the child proof belongs to the consumed source State. The corrected assertion verifies it against that source root, rejects it against the successor root, and verifies a refreshed proof against the new root. No authorization check was relaxed.
+
+On the pinned Rust 1.95.0 toolchain, a native compile-and-link probe passed on Ubuntu ext4. The exact integration-test command and all nine individual results are recorded in `README.md`; result: **9 passed, 0 failed**, using a fresh target directory and `--locked`. This validates the executable host model only. The phase gates, transaction-level fee authentication, real packed transaction construction, and CKB-VM execution remain unimplemented and are not advanced by this checkpoint.
 
 ## Decision checkpoint
 

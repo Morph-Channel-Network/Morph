@@ -19,6 +19,10 @@ pub const ALICE: Bytes32 = [1; 32];
 pub const BOB: Bytes32 = [2; 32];
 pub const CHARLIE: Bytes32 = [3; 32];
 
+fn hash_parts(parts: &[&[u8]]) -> Bytes32 {
+    blake2b256(&parts.concat())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Resolved,
@@ -54,7 +58,7 @@ pub enum ModelError {
     Equivocation,
     InvalidLineage,
 }
-pub type ModelResult<T> = Result<T, ModelError>;
+pub type ModelResult<T> = std::result::Result<T, ModelError>;
 #[derive(Clone, Copy, Debug)]
 pub struct FeeInput {
     pub external_cell: bool,
@@ -112,7 +116,7 @@ impl Custody {
     }
     pub fn commitment(&self) -> Bytes32 {
         let vault = self.vault_commitment();
-        blake2b256(&[
+        hash_parts(&[
             b"WO06_COMPLETE_CUSTODY_CONTEXT",
             &vault,
             &self.state_carrier.to_le_bytes(),
@@ -148,7 +152,7 @@ impl Custody {
         let content = self.content_commitment();
         let ix = old.index.to_le_bytes();
         let rev = revision.to_le_bytes();
-        let tx = blake2b256(&[
+        let tx = hash_parts(&[
             b"WO06_SYNTHETIC_LINEAGE",
             &old.tx_hash,
             &ix,
@@ -283,7 +287,7 @@ fn derive_epoch_id(
     let serial = serial.to_le_bytes();
     let index = s.outpoint.index.to_le_bytes();
     let member_commit = participant_commitment(ps);
-    blake2b256(&[
+    hash_parts(&[
         b"WO06_EPOCH_ID_NO_TX_FIXED_POINT",
         &s.outpoint.tx_hash,
         &index,
@@ -324,7 +328,7 @@ fn open_digest(c: &EpochContext, revision: u64) -> Bytes32 {
     let seq = c.serial.to_le_bytes();
     let rev = revision.to_le_bytes();
     let ix = c.opening_state_outpoint.index.to_le_bytes();
-    blake2b256(&[
+    hash_parts(&[
         OPEN_DOMAIN,
         &c.network,
         &c.deployment,
@@ -406,7 +410,7 @@ fn bump(s: &mut State, action: &[u8]) -> ModelResult<()> {
     let serial = s.epoch_serial.to_le_bytes();
     let maturity_present = [u8::from(s.maturity_height.is_some())];
     let maturity = s.maturity_height.unwrap_or(0).to_le_bytes();
-    let tx = blake2b256(&[
+    let tx = hash_parts(&[
         b"WO06_STATE_OUTPOINT",
         &s.outpoint.tx_hash,
         &ix,
@@ -502,7 +506,7 @@ pub fn validate_backing(
 }
 fn certificate_digest(c: &EpochContext, sequence: u64, root: Bytes32) -> Bytes32 {
     let seq = sequence.to_le_bytes();
-    blake2b256(&[
+    hash_parts(&[
         CERT_DOMAIN,
         &c.network,
         &c.deployment,
@@ -632,7 +636,7 @@ fn touch_digest(
     let rev = s.canonical_revision.to_le_bytes();
     let qty = amount.to_le_bytes();
     let epoch = s.epoch.as_ref().map(|c| c.epoch_id).unwrap_or([0; 32]);
-    blake2b256(&[
+    hash_parts(&[
         b"WO06_TOUCHED_AUTH",
         action,
         &epoch,
@@ -834,7 +838,7 @@ fn child_digest(
     exit: Bytes32,
     ids: [Bytes32; 2],
 ) -> Bytes32 {
-    blake2b256(&[
+    hash_parts(&[
         b"WO06_CHILD_INTENT",
         &s.outpoint.tx_hash,
         &s.rights_root,
@@ -861,15 +865,16 @@ pub fn make_child_evidence(
 ) -> ChildEvidence {
     let ids = [parties[0].id, parties[1].id];
     let d = child_digest(s, member, amount, exit, ids);
-    let recovery_signatures =
-        std::array::from_fn(|i| parties[i].key.sign_prehash(&d).unwrap().to_bytes().to_vec());
-    let delivery_receipts = std::array::from_fn(|i| {
-        parties[i]
+    let recovery_signatures: [Vec<u8>; 2] = std::array::from_fn(|i| {
+        let signature: Signature = parties[i].key.sign_prehash(&d).unwrap();
+        signature.to_bytes().to_vec()
+    });
+    let delivery_receipts: [Vec<u8>; 2] = std::array::from_fn(|i| {
+        let signature: Signature = parties[i]
             .key
-            .sign_prehash(&blake2b256(&[b"WO06_EXIT_DELIVERED", &d, &exit, &ids[i]]))
-            .unwrap()
-            .to_bytes()
-            .to_vec()
+            .sign_prehash(&hash_parts(&[b"WO06_EXIT_DELIVERED", &d, &exit, &ids[i]]))
+            .unwrap();
+        signature.to_bytes().to_vec()
     });
     ChildEvidence {
         parties,
@@ -898,7 +903,7 @@ fn verify_child(
         let ds = Signature::from_slice(&e.delivery_receipts[i])
             .map_err(|_| ModelError::IncompleteChildEvidence)?;
         k.verify_prehash(
-            &blake2b256(&[b"WO06_EXIT_DELIVERED", &d, &e.exit_commitment, &ids[i]]),
+            &hash_parts(&[b"WO06_EXIT_DELIVERED", &d, &e.exit_commitment, &ids[i]]),
             &ds,
         )
         .map_err(|_| ModelError::IncompleteChildEvidence)?;
@@ -948,7 +953,7 @@ pub fn create_child(
         validate_backing(&n.rights, n.rights_root, &n.members, &n.custody)?;
         let mut child = Custody::new(d, 70);
         child.manifest.vaults[0].lock_hash = [71; 32];
-        child.outpoints[0].tx_hash = blake2b256(&[
+        child.outpoints[0].tx_hash = hash_parts(&[
             b"WO06_SYNTHETIC_CHILD_LINEAGE",
             &member,
             &amount.to_le_bytes(),
