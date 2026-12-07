@@ -1,0 +1,31 @@
+Native devnet deployment and Factory-control attempts
+Date: 2026-12-07 (client date)
+Checkpoint source: 7926b41dcc417800327eb0e72f53416a2592d3d2
+
+First deployment attempt:
+morph-cli devnet --devnet-only --rpc-url http://127.0.0.1:28414 deploy-contracts --contracts-dir target/riscv64imac-unknown-none-elf/release --private-key-file <owner-key> --json
+Result:
+Error: funding cell capacity 20098835422946 cannot cover deployed capacity 76566400000000 and total fee 800000000
+No contract transaction was submitted by this attempt.
+
+Mature-owner-cell consolidation:
+cargo +1.95.0 test --locked -p morph-cli --features devnet --bin morph-cli wo_morph_08_native_harness::consolidate_mature_operator_cells_for_contract_deployment -- --ignored --nocapture
+Result: PASS, one transaction committed at height 113:
+tx=0xcc4da5715d46d8ae5d0e3f20fb2ca593e89ed94a5259699966399d232275d0de
+input_cells=58
+input_capacity_shannons=1165721002806446
+output_capacity_shannons=1165720002806446
+fee_shannons=1000000000
+
+Contract deployment:
+cargo +1.95.0 run --locked -p morph-cli --features devnet --bin morph-cli -- devnet --devnet-only --rpc-url http://127.0.0.1:28414 deploy-contracts --contracts-dir /home/timot/wo-morph-08-src/target/riscv64imac-unknown-none-elf/release --private-key-file <owner-key> --json
+Result: PASS; eight canonical transactions, 117 through 145, total fee 800000000 Shannons. Full transaction and live-cell records are in deployment.json and deployment-live-verification.json.
+
+Existing Factory native smoke control:
+morph-cli devnet --devnet-only --rpc-url http://127.0.0.1:28414 factory smoke --store-dir <private-store> --contracts-dir <release-ELFs> --private-key-file <owner-key> --alice-private-key-file <alice-key> --bob-private-key-file <bob-key> --fee 100000 --mine-blocks 32
+Result:
+Error: pre-production envelope expired at review_by; release owner review is required
+release/factory-preproduction/envelope.json sets review_by to 2026-12-04.
+The failure occurred in envelope identity validation before participant funding or any Factory operation. The envelope and gate were not modified.
+
+No Factory lifecycle transaction or reorganization transaction was broadcast.

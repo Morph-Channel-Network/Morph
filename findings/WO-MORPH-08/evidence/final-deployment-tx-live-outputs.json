@@ -1,0 +1,32 @@
+[
+  {
+    "out_point": {
+      "tx_hash": "0x93432e778bea65fd18cf2f45b3ebdee13a7cdf1f2ac15c764ff827eeed4c5fc4",
+      "index": 0
+    },
+    "status": "live",
+    "capacity_shannons": 1364500000000,
+    "data_bytes": 13584,
+    "lock": {
+      "args": "0x95791f5c7da3133d010eea30caea437836e28b3f",
+      "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+      "hash_type": "type"
+    },
+    "type": null
+  },
+  {
+    "out_point": {
+      "tx_hash": "0x93432e778bea65fd18cf2f45b3ebdee13a7cdf1f2ac15c764ff827eeed4c5fc4",
+      "index": 1
+    },
+    "status": "live",
+    "capacity_shannons": 1089152802806446,
+    "data_bytes": 0,
+    "lock": {
+      "args": "0x95791f5c7da3133d010eea30caea437836e28b3f",
+      "code_hash": "0x9bd7e06f3ecf4be0f2fcd2188b23f1b9fcc88e5d4b65a8637b17723bbda3cce8",
+      "hash_type": "type"
+    },
+    "type": null
+  }
+]

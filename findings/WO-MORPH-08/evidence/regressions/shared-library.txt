@@ -1,0 +1,19 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running unittests src/lib.rs (/home/timot/wo-morph-07-target-tests/debug/deps/morph_script_common-b0d48693a081b7ef)
+
+running 13 tests
+test crypto_vectors::bilateral_and_factory_reject_malformed_keys_scalars_and_widths ... ok
+test script_table::tests::delegation_authority_is_immutable_but_assets_may_use_type_hashes ... ok
+test crypto_vectors::bilateral_and_factory_reject_valid_high_s_twins ... ok
+test script_table::tests::table_has_one_canonical_encoding_and_bounded_references ... ok
+test tests::parses_and_resolves_conditional_batch ... ok
+test tests::conditional_batch_rejects_wrong_preimage_and_duplicate_hash ... ok
+test tests::sponsor_policy_fields_are_fixed_width ... ok
+test tests::typed_batch_preserves_capacity_and_resolves_full_width_tokens ... ok
+test tests::typed_batch_rejects_wrong_asset_and_both_arithmetic_overflows ... ok
+test tests::precomputed_factory_empty_subtrees_match_all_current_hash_levels ... ok
+test crypto_vectors::bilateral_and_factory_reject_changed_digest_and_wrong_signer ... ok
+test tests::sibling_subtree_membership_matches_naive_prefix_check ... ok
+test crypto_vectors::canonical_prehashed_signatures_match_fixed_vectors ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

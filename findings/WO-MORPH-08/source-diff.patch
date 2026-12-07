@@ -1,0 +1,94 @@
+diff --git a/crates/morph-cli/src/devnet.rs b/crates/morph-cli/src/devnet.rs
+index 6f6b8d6..495ec75 100644
+--- a/crates/morph-cli/src/devnet.rs
++++ b/crates/morph-cli/src/devnet.rs
+@@ -907,0 +908,89 @@ fn send_preflighted_and_mine(
++/// WO-MORPH-08-only native harness helper. The isolated dev chain creates
++/// several mature coinbase cells, while contract deployment needs one larger
++/// owner cell. This spends only owner-controlled, mature, plain CKB cells.
++#[cfg(all(test, feature = "devnet"))]
++mod wo_morph_08_native_harness {
++    use super::*;
++
++    #[test]
++    #[ignore = "requires the isolated WO-MORPH-08 CKB devnet and test key files"]
++    fn consolidate_mature_operator_cells_for_contract_deployment() -> Result<()> {
++        let rpc = CkbRpcClient::new(std::env::var("WO_MORPH_08_RPC_URL")?)?;
++        let key_path = std::env::var("WO_MORPH_08_OWNER_KEY_FILE")?;
++        let key_text = fs::read_to_string(key_path)?;
++        let key = parse_privkey(key_text.trim()).context("invalid WO-08 operator key")?;
++        let owner_lock = secp256k1_lock(&key)?;
++        let tip = rpc.tip_header()?.number_value()?;
++        let mature_through = tip.saturating_sub(40);
++        let mut cells = Vec::new();
++
++        for number in 0..=mature_through {
++            let Some(block) = rpc.block_by_number(number)? else {
++                continue;
++            };
++            for transaction in block.transactions {
++                for (index, output) in transaction.inner.outputs.iter().enumerate() {
++                    let output: CellOutput = output.clone().into();
++                    if output.lock() != owner_lock || output.type_().to_opt().is_some() {
++                        continue;
++                    }
++                    let point = OutPoint::new(transaction.hash.pack(), index as u32);
++                    let live = rpc.canonical_live_cell(point.clone().into(), false)?;
++                    if live.status != "live" {
++                        continue;
++                    }
++                    let details = load_canonical_live_cell(&rpc, point.clone())?;
++                    if !details.data.is_empty() {
++                        continue;
++                    }
++                    cells.push((point, details.capacity));
++                }
++            }
++        }
++
++        cells.sort_by(|left, right| left.0.as_slice().cmp(right.0.as_slice()));
++        ensure!(
++            !cells.is_empty() && cells.len() <= 64,
++            "WO-08 needs 1..=64 mature operator cells; found {}",
++            cells.len()
++        );
++        let total = cells.iter().try_fold(0u64, |sum, (_, capacity)| {
++            sum.checked_add(*capacity)
++                .ok_or_else(|| anyhow!("operator cell capacity overflow"))
++        })?;
++        const FEE: u64 = 1_000_000_000;
++        ensure!(
++            total > 76_566_400_000_000 + FEE,
++            "mature operator cells cannot cover the 765,664 CKB script deployment and fee: {}",
++            total
++        );
++        let change = total
++            .checked_sub(FEE)
++            .ok_or_else(|| anyhow!("operator consolidation fee underflow"))?;
++        ensure_change_capacity(&owner_lock, change)?;
++
++        let mut builder = TransactionBuilder::default().cell_dep(find_secp256k1_cell_dep(&rpc)?);
++        for (point, _) in &cells {
++            builder = builder.input(CellInput::new(point.clone(), 0));
++        }
++        let input_count = cells.len();
++        let transaction = builder
++            .output(
++                CellOutput::new_builder()
++                    .capacity(change)
++                    .lock(owner_lock)
++                    .build(),
++            )
++            .output_data(Bytes::new().pack())
++            .build();
++        let input_indices = (0..input_count).collect::<Vec<_>>();
++        let signed = multi_asset::sign_group(transaction, &key, &input_indices)?;
++        let report = send_and_mine(&rpc, signed, 4)?;
++        println!(
++            "WO08 operator consolidation tx={} included_height={:?} input_cells={} input_capacity_shannons={} output_capacity_shannons={} fee_shannons={FEE}",
++            report.tx_hash, report.block_number, input_count, total, change
++        );
++        Ok(())
++    }
++}
++
