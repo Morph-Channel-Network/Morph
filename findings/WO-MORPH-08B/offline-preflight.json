@@ -136,7 +136,7 @@
     {
       "authorization": "permissionless; updated Vault OutPoint",
       "depends_on": [
-        "bob_materialises_500_ckb_child"
+        "child_activation_and_recovery"
       ],
       "step": "retained_activation_after_bob"
     },

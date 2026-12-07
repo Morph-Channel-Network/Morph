@@ -78,7 +78,7 @@ LIFECYCLE = (
     ("retained_activation_after_alice", ("alice_withdraw_2000_ckb",), "permissionless; independent fee"),
     ("bob_materialises_500_ckb_child", ("retained_activation_after_alice",), "Bob authorization plus child recovery receipts"),
     ("child_activation_and_recovery", ("bob_materialises_500_ckb_child",), "existing child recovery and private-exit checks"),
-    ("retained_activation_after_bob", ("bob_materialises_500_ckb_child",), "permissionless; updated Vault OutPoint"),
+    ("retained_activation_after_bob", ("child_activation_and_recovery",), "permissionless; updated Vault OutPoint"),
     ("successor_epoch_open", ("retained_activation_after_bob",), "fresh complete N-of-N; new consumed State"),
     ("successor_opening_fallback", ("successor_epoch_open",), "permissionless opening allocation; fresh fee"),
 )

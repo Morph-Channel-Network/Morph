@@ -50,6 +50,32 @@ bound to that context. Certificate withholding and incomplete receipt delivery
 remain possible; there is no fair-exchange or unconditional latest-state
 guarantee.
 
+## Existing builder/reuse boundary
+
+The existing native sources were inspected but could not be composed into the
+requested offline producer without adding new code:
+
+- `factory_acceptance.rs` hardcodes two members and sends/mines the participant
+  funding transaction before it prepares the Factory root.
+- `factory_transitions_acceptance.rs` delegates to operator prepare/session/
+  submit paths, which bind to the live chain and admission ledger; it submits
+  and mines transitions.
+- `factory_child_acceptance.rs` is an actual-node child workflow, not an
+  offline transaction composer for the three-member parent scenario.
+- `factory_multi_asset_adjudication.rs` builds and verifies against TestTool
+  Context cells. Its exported bytes must not be rebound by substituting
+  outpoints, dependencies, State identity, or signatures.
+- `factory_operator::submit` admission-checks even a dry run and verifies its
+  request against canonical live context. There is no current native
+  adjudication transaction builder for the opening/certificate/maturity wire
+  frames.
+
+The WO-05 harness contains native RPC and controlled-branch utilities for a
+different standalone atomic Factory. Its protocol transactions were not reused.
+Only the need for isolated RPC/branch observation is carried into the plan;
+the branch controller has not yet been adapted to multi-Vault Factory
+transactions.
+
 ## Admission required before broadcasting
 
 The checked-in envelope was left unchanged. As of 2026-12-07:
