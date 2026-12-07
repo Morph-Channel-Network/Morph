@@ -1,8 +1,10 @@
 # WO-MORPH-07 — Phase-aware Factory adjudication
 
-**Status:** Prototype decision; checkpoint **PARTIAL**. This ADR records the
-bounded local CKB-VM implementation and the gaps that still prevent a complete
-demonstration. It does not authorize a production deployment.
+**Status:** Prototype decision; WO-MORPH-07B checkpoint **PARTIAL**. The local
+CKB-VM lifecycle now includes post-adjudication Alice withdrawal, Bob child
+creation/recovery, retained Factory activation and a successor epoch. This ADR
+records remaining terminal-rights and full phase-bypass gaps. It does not
+authorize a production deployment.
 
 ## Decision
 
@@ -95,34 +97,42 @@ No existing Factory path is excluded from the inventory:
 | Dispatch / path | Existing operation | Prototype gate or remaining constraint |
 | --- | --- | --- |
 | Factory Type `MORPHFS!` | Root funding, activation, metadata update | Root bootstrap signatures remain required. Versioned non-adjudication updates require RESOLVED, preserve the selected rights root, and retain the existing exact State/Type/lock identity, custody and N-of-N checks. Activation preserves the retained-Vault reactivation route and advances the versioned canonical revision. |
-| Factory Type `MORPHFR!` | ReducedRelease | `authenticate_reduced_source` requires RESOLVED, the exact consumed State OutPoint, Type and State lock, and matching versioned phase context; Morph compact proofs validate the touched claim. Alice's real CKB-VM withdrawal exercises this route. |
-| Factory Type `MORPHFR!` | ReducedRights | Same resolved-source and versioned-context gate; existing proof and authorization verifier remains responsible for the rights-only transition. |
-| Factory Type `MORPHFR!` | ReducedDeposit | Same resolved-source gate; existing deposit conservation and authorization verifier remains responsible for the added custody. |
-| Factory Type `MORPHFR!` | FullCustody (operation tag 4) | Same resolved-source gate; existing N-of-N full-consent rights redistribution and physical conservation checks remain in force. A selected-root adversarial VM fixture is still required. |
-| Factory Type `MORPHFR!` | ReducedChild (operation tag 5) | Same resolved-source gate; reduced rights proof feeds the existing materialisation and child-origin verifiers. The adjudication lifecycle has not yet created Bob's child, so this composed path is not qualified here. |
+| Factory Type `MORPHFR!` | ReducedRelease | `authenticate_reduced_source` requires RESOLVED, the exact consumed State OutPoint, Type and State lock, and matching versioned phase context; Morph compact proofs validate the touched claim. Alice's selected 2,000 CKB withdrawal executes after maturity. A correctly signed OPEN-phase release is rejected. |
+| Factory Type `MORPHFR!` | ReducedRights | Same resolved-source and versioned-context gate; existing proof and authorization verifier remains responsible for the rights-only transition. Runtime gate is present, but no otherwise-valid signed OPEN/CHALLENGING VM negative is yet recorded. |
+| Factory Type `MORPHFR!` | ReducedDeposit | Same resolved-source gate; existing deposit conservation and authorization verifier remains responsible for the added custody. Runtime gate is present, but no otherwise-valid signed OPEN/CHALLENGING VM negative is yet recorded. |
+| Factory Type `MORPHFR!` | FullCustody (operation tag 4) | Same resolved-source gate. It requires all participant signatures and is a distinct cooperative redistribution authorization. It does not prove that terminal payouts equal the selected rights root; selected-right terminal settlement remains unimplemented. |
+| Factory Type `MORPHFR!` | ReducedChild (operation tag 5) | Same resolved-source gate; the reduced Bob proof feeds Morph's materialisation, child funding, recovery-authorization, child-origin and private-exit delivery verifiers. Bob's 500 CKB child is created from his selected 4,000 CKB rights; his remaining claim and Charlie's unchanged claim are checked. |
 | Factory Type `MORPHFR!` | Reserved/unknown operation tag 3 | Rejected by the existing operation parser. |
-| Factory Type `MORPHFM!` | Full materialisation | `authenticate_source` requires RESOLVED and authenticates source State OutPoint, State Type/lock, complete manifest and Vault OutPoints. For a retained, phase-versioned Factory, the selected rights root must remain unchanged. Mapping a terminal no-retained materialisation's every payout/child to the selected rights records remains unresolved and requires a dedicated adversarial VM fixture. |
+| Factory Type `MORPHFM!` | Full materialisation | `authenticate_source` requires RESOLVED and authenticates source State OutPoint, State Type/lock, complete manifest and Vault OutPoints. For a retained, phase-versioned Factory, the selected rights root must remain unchanged. A no-retained terminal materialisation requires N-of-N signatures on the exact transaction and consumed State OutPoint, so it is cooperative redistribution. It is not a selected-rights settlement verifier: terminal payouts and child allocations are not mapped to selected rights. |
 | Factory Vault lock | Global `MORPHFR!` / `MORPHFM!` witness gate | Consumes the same global witness frame and authenticates the actual Factory State source. The Factory Type still performs the full proof, signature, allocation and transaction checks. Vault cells are forbidden as adjudication inputs. |
 | Child State Type / origin | Child creation from Factory | `verify_child_creation` requires a bound RESOLVED Factory parent and verifies the parent outpoint, transaction hash, derived funding anchor, child State and Factory origin. A child output alone cannot bypass the parent Factory Type verifier. |
 
 The retained materialisation guard is compiled into the local Factory Type ELF.
-The full, phase-versioned terminal materialisation mapping is not complete;
-the checkpoint is therefore PARTIAL even though all dispatch families above
-are enumerated.
+The selected-rights terminal materialisation mapping is not complete. The
+separate N-of-N FullCustody/MORPHFM path must be described as cooperative
+redistribution and cannot be presented as enforcing adjudicated allocations.
+Phase-gating runtime paths are inventoried above, but signed VM negatives are
+not yet present for every route. The checkpoint is therefore PARTIAL.
 
 ## Limits and unresolved decisions
 
-- The required end-to-end Bob ReducedChild transaction from the selected
-  4,000 CKB entitlement is not integrated. The existing independent ReducedChild
-  regressions pass, but they do not prove post-adjudication child creation.
-- A full materialisation that retires the Factory has no demonstrated mapping
-  from every payout and child allocation back to the selected rights root.
-- VM adversaries cover OPEN metadata update and ReducedRelease, deployment and
-  membership replay, invalid signatures, backing overflow, policy mismatch,
-  equal sequence, old-epoch certificate replay, premature maturity, zero fee,
-  Vault consumption, and a conflicting opening context. Dedicated phase-aware
-  VM adversaries for ReducedRights, ReducedDeposit, FullCustody, terminal
-  MORPHFM, duplicate claims, and every State-carrier diversion shape remain.
+- Bob's actual selected-rights ReducedChild transaction, child funding,
+  recovery authorization, private-exit delivery checks and post-child retained
+  Vault activation now pass in the composed lifecycle. The child package takes
+  500 CKB from Bob's 4,000 CKB claim; Bob retains 3,500 CKB and Charlie's
+  3,000 CKB is unchanged.
+- A full materialisation that retires the Factory has no selected-rights
+  mapping from each payout/child to the resolved root. The existing N-of-N
+  signature is explicit cooperative redistribution authorization, not a
+  proof-of-entitlement payout. Terminal selected-right settlement must remain
+  unavailable until destination ownership is bound to the rights data.
+- VM adversaries cover a fully signed OPEN metadata update and ReducedRelease,
+  deployment and membership replay, invalid signatures, backing overflow,
+  policy mismatch, equal sequence, old-epoch certificate replay, premature
+  maturity, authenticated fee failures, Vault consumption, and a conflicting
+  opening context. Dedicated otherwise-valid signed forbidden-phase VM
+  transactions for ReducedRights, ReducedDeposit, FullCustody, stand-alone
+  MORPHFM, retained activation, and child-origin/Vault-lock paths remain.
 - Relative-block checks are script-level only; node-level maturity and block
   admission are not tested.
 - A higher certificate can be withheld after signers exchange signatures.

@@ -235,6 +235,22 @@ impl FactoryMultiAssetReducedRelease {
             })
     }
 
+    /// Precompute the v3 locality commitment before constructing a child
+    /// transaction. Child private-exit signatures bind the final transaction
+    /// hash, while the locality digest deliberately excludes that trailer; the
+    /// public child intent is sufficient to construct the State output first.
+    pub fn set_phase_locality_digest(&mut self, phase_context: &[u8]) -> MultiAssetResult<()> {
+        if phase_context.len() != wire::FACTORY_REDUCED_PHASE_CONTEXT_LEN {
+            return invalid();
+        }
+        let mut raw = self.encode_frame(&vec![[0; 64]; self.signature_count()], false)?;
+        raw[8..10].copy_from_slice(&3u16.to_le_bytes());
+        raw.extend_from_slice(phase_context);
+        self.after.non_interference_digest =
+            wire::FactoryReducedReleaseWitness::parse(&raw)?.locality_digest();
+        Ok(())
+    }
+
     /// Phase-aware counterpart to `encode_authorized`. It reuses the existing
     /// ReducedRelease signature rules and adds the v3 phase context to both
     /// the locality commitment and participant signature digest.

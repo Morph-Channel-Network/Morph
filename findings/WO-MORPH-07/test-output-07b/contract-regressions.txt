@@ -1,0 +1,716 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.86s
+     Running tests/contract_scripts.rs (/home/timot/wo-morph-07-target-tests/debug/deps/contract_scripts-c31701af13256cdc)
+
+running 115 tests
+test batch_lock_rejects_descriptor_commitment_mismatch ... ok
+test batch_lock_resolves_mixed_fulfill_and_refund ... ok
+test batch_lock_rejects_wrong_preimage ... ok
+test devnet_xudt_allows_owner_mint_and_conserves_transfer ... ok
+test batch_lock_rejects_retired_args_and_zero_funding_context ... ok
+test batch_lock_rejects_premature_refund ... ok
+test devnet_xudt_rejects_transfer_sum_overflow ... ok
+test batch_lock_rejects_output_capacity_mismatch ... ok
+multi-asset funding vaults=1 cycles=4840826 bytes=1958
+multi-asset funding vaults=1 cycles=4868800 bytes=1958
+multi-asset funding vaults=1 cycles=4907183 bytes=1958
+multi-asset funding vaults=1 cycles=4957865 bytes=2228
+multi-asset activation vaults=1 cycles=276177
+multi-asset activation vaults=1 cycles=276177
+multi-asset activation vaults=1 cycles=276177
+multi-asset activation vaults=1 cycles=284750
+multi-asset funding vaults=1 cycles=4889520 bytes=1958
+multi-asset publication vaults=1 cycles=4876757
+multi-asset publication vaults=1 cycles=4924655
+multi-asset publication vaults=1 cycles=4886928
+multi-asset funding vaults=1 cycles=4950117 bytes=1958
+multi-asset funding vaults=1 cycles=4900707 bytes=1958
+multi-asset publication vaults=1 cycles=4938900
+multi-asset activation vaults=1 cycles=276177
+multi-asset activation vaults=1 cycles=276177
+multi-asset activation vaults=1 cycles=276177
+multi-asset funding vaults=1 cycles=4868421 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+test multi_asset::boundaries::current_vault_authority_checks_state_lock_identity_and_unique_authentic_state ... ok
+multi-asset publication vaults=1 cycles=4940818
+multi-asset publication vaults=1 cycles=4941289
+multi-asset publication vaults=1 cycles=4959033
+test multi_asset::boundaries::current_contracts_reject_retired_state_vault_and_factory_shapes ... ok
+multi-asset publication vaults=1 cycles=4902865
+test multi_asset::boundaries::current_finalise_rejects_absolute_since_dirty_typed_split_and_standalone_retirement ... ok
+test multi_asset::close::close_delegation_cannot_use_a_vault_group_witness_as_authority ... ok
+multi-asset funding vaults=2 cycles=5049674 bytes=2823
+multi-asset activation vaults=2 cycles=332117
+multi-asset funding vaults=2 cycles=4967786 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+multi-asset funding vaults=1 cycles=4941451 bytes=2228
+cooperative-close count=0 plain=true bytes=1970 cycles=5255814
+multi-asset activation vaults=1 cycles=284750
+multi-asset funding vaults=1 cycles=4902528 bytes=2228
+multi-asset publication vaults=2 cycles=4985082
+multi-asset publication vaults=2 cycles=4948566
+cooperative-close count=0 plain=true bytes=1970 cycles=5282413
+multi-asset activation vaults=1 cycles=284750
+multi-asset publication vaults=1 cycles=4845382
+cooperative-close count=0 plain=true bytes=1970 cycles=5244167
+multi-asset publication vaults=1 cycles=4877434
+test multi_asset::boundaries::current_state_supersede_preserves_carrier_context_lock_and_signature_authority ... ok
+test multi_asset::boundaries::current_inline_factory_and_batch_args_reject_malformed_shapes_before_witness_access ... ok
+multi-asset funding vaults=1 cycles=4892328 bytes=2228
+multi-asset activation vaults=1 cycles=284750
+multi-asset funding vaults=2 cycles=4954455 bytes=2627
+multi-asset publication vaults=1 cycles=5015103
+multi-asset activation vaults=2 cycles=322776
+multi-asset funding vaults=1 cycles=4901383 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=2 cycles=4917115
+test multi_asset::close::cooperative_close_rejects_roles_body_and_frame_malleation ... ok
+multi-asset funding vaults=8 cycles=5395468 bytes=6652
+cooperative-close count=1 plain=false bytes=2297 cycles=5333211
+test multi_asset::boundaries::current_sponsor_bounds_fee_budget_change_attribution_and_authentic_publication ... ok
+multi-asset activation vaults=8 cycles=635413
+cooperative-close count=1 plain=false bytes=2297 cycles=5322982
+multi-asset publication vaults=8 cycles=5155127
+multi-asset publication vaults=1 cycles=4886311
+multi-asset funding vaults=2 cycles=4959425 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+cooperative-close count=1 plain=false bytes=2297 cycles=5347519
+multi-asset funding vaults=2 cycles=4986551 bytes=2627
+multi-asset publication vaults=2 cycles=4966898
+multi-asset activation vaults=2 cycles=322776
+multi-asset funding vaults=4 cycles=5150496 bytes=4124
+test multi_asset::conditional::cooperative_close_host_output_builder_and_journal_preserve_independent_batch ... ok
+multi-asset activation vaults=4 cycles=431192
+test multi_asset::close::cooperative_close_host_snapshot_exports_vm_valid_complete_retirement ... ok
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":2,"cycles":4937104,"input_capacity_shannons":100000000000,"inputs":1,"label":"publish-0-tokens-plain-true","output_occupied_shannons":46400000000,"outputs":1,"serialized_bytes":1789}
+multi-asset publication vaults=4 cycles=5066126
+multi-asset publication vaults=2 cycles=4967699
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":3,"cycles":608058,"input_capacity_shannons":150000000000,"inputs":2,"label":"finalise-0-tokens-plain-true","output_occupied_shannons":12600000000,"outputs":3,"serialized_bytes":1406}
+multi-asset funding vaults=2 cycles=4954287 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":2,"cycles":5092141,"input_capacity_shannons":100000000000,"inputs":1,"label":"conditional-publication-ckb-plus-token","output_occupied_shannons":46400000000,"outputs":1,"serialized_bytes":2460}
+multi-asset funding vaults=2 cycles=4975722 bytes=2627
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":4,"cycles":1228923,"input_capacity_shannons":200000000000,"inputs":3,"label":"conditional-finalise-ckb-plus-token","output_occupied_shannons":43300000000,"outputs":4,"serialized_bytes":2553}
+test multi_asset::close::cooperative_close_source_progress_and_external_fee_boundaries ... ok
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":1,"cycles":73265,"input_capacity_shannons":50000000000,"inputs":1,"label":"conditional-batch-fulfill","output_occupied_shannons":8400000000,"outputs":2,"serialized_bytes":707}
+test multi_asset::conditional::current_close_geometry_with_pending_batch ... ok
+test multi_asset::close::cooperative_close_fresh_signatures_cannot_waive_custody_or_payouts ... ok
+multi-asset activation vaults=2 cycles=322836
+multi-asset publication vaults=2 cycles=4885383
+cooperative-close count=4 plain=false bytes=4529 cycles=5830565
+multi-asset publication vaults=2 cycles=4934015
+multi-asset funding vaults=1 cycles=4984489 bytes=2228
+multi-asset activation vaults=1 cycles=284750
+multi-asset funding vaults=2 cycles=5014077 bytes=2627
+multi-asset funding vaults=2 cycles=4997433 bytes=2627
+multi-asset funding vaults=2 cycles=4926730 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset activation vaults=2 cycles=322776
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=1 cycles=4938223
+cooperative-close count=4 plain=false bytes=4529 cycles=5742910
+test multi_asset::conditional::current_conditional_batch_requires_leading_input_and_allows_trailing_fee_input ... ok
+multi-asset publication vaults=2 cycles=4940130
+multi-asset publication vaults=2 cycles=4921455
+multi-asset publication vaults=2 cycles=4910341
+cooperative-close count=4 plain=false bytes=4529 cycles=5845522
+test multi_asset::conditional::current_conditional_batch_rejects_cross_group_payout_reuse ... ok
+multi-asset funding vaults=2 cycles=4953972 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset funding vaults=8 cycles=5423523 bytes=6652
+test multi_asset::conditional::current_conditional_lane_cannot_pay_pending_from_carrier_or_omit_token ... ok
+test multi_asset::conditional::cooperative_close_preserves_target_batch_after_older_active_source ... ok
+multi-asset activation vaults=8 cycles=635413
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":2,"cycles":4943954,"input_capacity_shannons":100000000000,"inputs":1,"label":"publish-1-tokens-plain-false","output_occupied_shannons":46400000000,"outputs":1,"serialized_bytes":1877}
+multi-asset publication vaults=2 cycles=4929269
+multi-asset funding vaults=2 cycles=4909413 bytes=2627
+multi-asset publication vaults=8 cycles=5242209
+multi-asset funding vaults=2 cycles=4987863 bytes=2627
+test multi_asset::conditional::current_conditional_finalisation_binds_batch_to_exact_state_and_funding_context ... ok
+multi-asset activation vaults=2 cycles=322776
+multi-asset activation vaults=2 cycles=322794
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":4,"cycles":643770,"input_capacity_shannons":150000000000,"inputs":2,"label":"finalise-1-tokens-plain-false","output_occupied_shannons":28800000000,"outputs":3,"serialized_bytes":1733}
+multi-asset publication vaults=2 cycles=4961850
+multi-asset funding vaults=2 cycles=4989646 bytes=2860
+current conditional finalise cycles=1228923
+multi-asset publication vaults=2 cycles=4989147
+multi-asset funding vaults=1 cycles=4851411 bytes=1958
+test multi_asset::conditional::current_conditional_lane_finalises_and_fulfills_with_independent_token_and_carrier ... ok
+multi-asset activation vaults=2 cycles=332117
+multi-asset activation vaults=1 cycles=276177
+cooperative-close count=8 plain=false bytes=7505 cycles=6480592
+test multi_asset::conditional::current_conditional_batch_spend_requires_exact_canonical_payouts_and_plain_fee_change ... ok
+multi-asset publication vaults=2 cycles=4910596
+multi-asset publication vaults=1 cycles=4903454
+cooperative-close count=8 plain=false bytes=7505 cycles=6507559
+multi-asset funding vaults=2 cycles=4942379 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=2 cycles=4956650
+multi-asset funding vaults=8 cycles=5533113 bytes=7568
+cooperative-close count=8 plain=false bytes=7505 cycles=6467448
+multi-asset activation vaults=8 cycles=701611
+test multi_asset::conditional::current_conditional_lane_rejects_wrong_preimage_and_batch_destination ... ok
+multi-asset funding vaults=4 cycles=5112089 bytes=4124
+multi-asset activation vaults=4 cycles=431192
+test multi_asset::conditional::current_conditional_lane_refunds_only_after_absolute_deadline ... ok
+multi-asset publication vaults=8 cycles=5214925
+Factory VM root funding: cycles=7165305 tx_bytes=1541 witness0_bytes=536 frame_bytes=0 state_data_bytes=306 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=456 state_occupied_shannons=45600000000 state_capacity_shannons=100000000000 fee_shannons=120000010000
+multi-asset funding vaults=8 cycles=5496191 bytes=7568
+Factory VM activation: cycles=233441 tx_bytes=1107 witness0_bytes=181 frame_bytes=0 state_data_bytes=306 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=456 state_occupied_shannons=45600000000 state_capacity_shannons=100000000000 fee_shannons=10000
+multi-asset activation vaults=8 cycles=701611
+multi-asset publication vaults=4 cycles=5049240
+multi-asset funding vaults=2 cycles=5027820 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+multi-asset publication vaults=8 cycles=5287138
+multi-asset funding vaults=2 cycles=4999929 bytes=2860
+multi-asset publication vaults=2 cycles=4958850
+multi-asset activation vaults=2 cycles=332117
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":2,"cycles":5023196,"input_capacity_shannons":100000000000,"inputs":1,"label":"publish-4-tokens-plain-false","output_occupied_shannons":46400000000,"outputs":1,"serialized_bytes":2831}
+test multi_asset::factory::factory_multi_asset_materialises_outside_parties_with_independent_private_exits ... ok
+Factory VM epoch opening: cycles=14414926 tx_bytes=2065 witness0_bytes=954 frame_bytes=934 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+cooperative-close maximum-scripts bytes=16207 cycles=6688703
+test multi_asset::close::cooperative_close_current_complete_custody_without_delay ... ok
+multi-asset publication vaults=2 cycles=4931763
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":4,"cycles":1181499,"input_capacity_shannons":300000000000,"inputs":5,"label":"finalise-4-tokens-plain-false","output_occupied_shannons":102600000000,"outputs":9,"serialized_bytes":3965}
+test multi_asset::factory::factory_multi_asset_child_uses_private_exit_after_parent_retirement ... ok
+multi-asset funding vaults=2 cycles=5026907 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+multi-asset funding vaults=2 cycles=4972179 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+multi-asset publication vaults=2 cycles=4876778
+multi-asset funding vaults=8 cycles=5488577 bytes=6652
+multi-asset activation vaults=8 cycles=635425
+multi-asset publication vaults=2 cycles=4937375
+multi-asset funding vaults=2 cycles=5006234 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+multi-asset publication vaults=8 cycles=5204323
+Factory VM opening-allocation fallback: cycles=7521328 tx_bytes=1674 witness0_bytes=563 frame_bytes=543 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+test multi_asset::factory::factory_multi_asset_metadata_update_preserves_custody_and_requires_all_members ... ok
+multi-asset publication vaults=2 cycles=4931340
+multi-asset funding vaults=1 cycles=4929204 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":2,"cycles":5218763,"input_capacity_shannons":100000000000,"inputs":1,"label":"publish-8-tokens-plain-false","output_occupied_shannons":46400000000,"outputs":1,"serialized_bytes":4103}
+multi-asset publication vaults=1 cycles=4897913
+CLOSE_COST {"actual_fee_shannons":0,"cell_deps":4,"cycles":1980243,"input_capacity_shannons":500000000000,"inputs":9,"label":"finalise-8-tokens-plain-false","output_occupied_shannons":201000000000,"outputs":17,"serialized_bytes":6941}
+test multi_asset::factory::factory_multi_asset_retained_custody_reactivates_and_rejects_noncanonical_deps ... ok
+test multi_asset::factory::factory_multi_asset_root_approval_cannot_reprice_the_transaction ... ok
+multi-asset funding vaults=1 cycles=4879763 bytes=2228
+multi-asset activation vaults=1 cycles=284750
+multi-asset funding vaults=1 cycles=4923335 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=1 cycles=4894609
+test multi_asset::factory::reduced::delegation::factory_authority_rejects_upgradeable_type_hash_code_selection ... ok
+multi-asset publication vaults=1 cycles=4919410
+multi-asset funding vaults=1 cycles=4934445 bytes=1958
+multi-asset funding vaults=1 cycles=4927617 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=1 cycles=4876637
+Factory assets=2 children=1 participants=2 cycles=6104446
+multi-asset publication vaults=1 cycles=4941874
+CLOSE_COST {"actual_fee_shannons":10000,"cell_deps":5,"cycles":11152462,"input_capacity_shannons":300000000000,"inputs":4,"label":"splice-replace-all-1-tokens","output_occupied_shannons":86700000000,"outputs":4,"serialized_bytes":3808}
+multi-asset funding vaults=8 cycles=5427790 bytes=6419
+multi-asset activation vaults=8 cycles=626330
+multi-asset funding vaults=4 cycles=5101308 bytes=4124
+multi-asset activation vaults=4 cycles=431192
+multi-asset funding vaults=1 cycles=4861995 bytes=1958
+multi-asset publication vaults=8 cycles=5212579
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=4 cycles=4989872
+multi-asset publication vaults=1 cycles=4920098
+Factory maximum scripts assets=8 children=4 participants=16 cycles=50647480 bytes=53472
+test multi_asset::factory::factory_multi_asset_maximum_script_profile_has_a_measured_cycle_bound ... ok
+multi-asset funding vaults=1 cycles=4988806 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset funding vaults=1 cycles=4928736 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=1 cycles=4941950
+multi-asset publication vaults=1 cycles=4930640
+CLOSE_COST {"actual_fee_shannons":10000,"cell_deps":5,"cycles":12543525,"input_capacity_shannons":600000000000,"inputs":10,"label":"splice-replace-all-4-tokens","output_occupied_shannons":195000000000,"outputs":10,"serialized_bytes":7390}
+test multi_asset::factory::factory_multi_asset_rejects_physical_changes_even_with_fresh_all_member_approval ... ok
+multi-asset funding vaults=1 cycles=4917557 bytes=1958
+multi-asset funding vaults=8 cycles=5434656 bytes=6652
+multi-asset activation vaults=1 cycles=276177
+multi-asset activation vaults=8 cycles=635413
+multi-asset publication vaults=8 cycles=5181817
+multi-asset publication vaults=1 cycles=4908522
+multi-asset funding vaults=1 cycles=4884206 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset funding vaults=1 cycles=4901908 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset funding vaults=1 cycles=4884447 bytes=1958
+multi-asset publication vaults=1 cycles=4936647
+multi-asset activation vaults=1 cycles=276177
+multi-asset funding vaults=1 cycles=4918113 bytes=1958
+Factory assets=8 children=1 participants=3 cycles=11108004
+multi-asset publication vaults=1 cycles=4941617
+multi-asset publication vaults=1 cycles=4925828
+multi-asset activation vaults=1 cycles=276177
+CLOSE_COST {"actual_fee_shannons":10000,"cell_deps":5,"cycles":14554231,"input_capacity_shannons":1000000000000,"inputs":18,"label":"splice-replace-all-8-tokens","output_occupied_shannons":339400000000,"outputs":18,"serialized_bytes":12166}
+test multi_asset::close_costs::current_close_geometry_and_fresh_votes_do_not_bypass_delay ... ok
+multi-asset publication vaults=1 cycles=4914203
+multi-asset funding vaults=2 cycles=4981307 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset funding vaults=8 cycles=5456518 bytes=6652
+multi-asset publication vaults=2 cycles=4935074
+multi-asset activation vaults=8 cycles=635413
+multi-asset publication vaults=8 cycles=5188118
+multi-asset funding vaults=1 cycles=4901469 bytes=1958
+multi-asset funding vaults=1 cycles=4900896 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=1 cycles=4995952
+multi-asset publication vaults=1 cycles=4919403
+multi-asset funding vaults=1 cycles=4896263 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=1 cycles=4903165
+test multi_asset::factory::reduced::delegation::factory_vault_delegation_applies_type_transaction_bounds ... ok
+multi-asset funding vaults=1 cycles=4899343 bytes=1958
+multi-asset funding vaults=2 cycles=4921545 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset activation vaults=1 cycles=276177
+multi-asset funding vaults=1 cycles=4901453 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=2 cycles=4890116
+multi-asset publication vaults=1 cycles=4924432
+multi-asset publication vaults=1 cycles=4864017
+test multi_asset::factory::reduced::delegation::factory_vault_delegation_rejects_group_frame_mixed_roles_and_source_relocation ... ok
+test multi_asset::factory::reduced::factory_multi_asset_reduced_child_can_pay_outsiders_but_not_authorize_them_as_factory_members ... ok
+multi-asset funding vaults=1 cycles=4939772 bytes=1958
+multi-asset funding vaults=2 cycles=5030777 bytes=2627
+multi-asset activation vaults=1 cycles=276177
+multi-asset funding vaults=8 cycles=5507103 bytes=7568
+multi-asset activation vaults=2 cycles=322776
+multi-asset activation vaults=8 cycles=701611
+multi-asset funding vaults=1 cycles=4901616 bytes=1958
+Factory VM certificate publication/correction: cycles=20056682 tx_bytes=2065 witness0_bytes=954 frame_bytes=934 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+multi-asset publication vaults=2 cycles=4890507
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=1 cycles=4951188
+multi-asset publication vaults=8 cycles=5275099
+multi-asset publication vaults=1 cycles=4887415
+test multi_asset::factory::reduced::delegation::factory_vault_delegation_binds_actual_transaction_before_delegating_signatures ... ok
+multi-asset funding vaults=2 cycles=4959609 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=2 cycles=4863593
+multi-asset funding vaults=2 cycles=4927083 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+Factory assets=8 children=4 participants=16 cycles=48165894
+test multi_asset::factory::factory_multi_asset_root_activation_and_materialisation_execute_in_vm ... ok
+multi-asset publication vaults=2 cycles=4912715
+Factory VM higher-state correction: cycles=20125445 tx_bytes=2065 witness0_bytes=954 frame_bytes=934 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+Factory reduced release cycles=11527842 bytes=4022
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_executes_with_one_member_after_all_member_funding ... ok
+multi-asset funding vaults=2 cycles=4997011 bytes=2627
+multi-asset funding vaults=2 cycles=5050828 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=2 cycles=4971696
+multi-asset publication vaults=2 cycles=4900571
+multi-asset funding vaults=1 cycles=4945222 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=1 cycles=4908484
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_authenticates_factory_type_and_state_lock ... ok
+multi-asset funding vaults=2 cycles=4970721 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+test multi_asset::factory::reduced::delegation::factory_vault_delegation_uses_global_frame_and_requires_type_authorization ... ok
+Factory VM maturity: cycles=7513875 tx_bytes=1674 witness0_bytes=563 frame_bytes=543 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+multi-asset funding vaults=2 cycles=4975312 bytes=2627
+multi-asset publication vaults=2 cycles=4924086
+multi-asset activation vaults=2 cycles=322776
+multi-asset funding vaults=2 cycles=5009019 bytes=2627
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_rejects_freshly_signed_physical_payout_change ... ok
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=2 cycles=4900613
+multi-asset publication vaults=2 cycles=4868096
+multi-asset funding vaults=2 cycles=5019561 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset funding vaults=2 cycles=4932033 bytes=2627
+multi-asset publication vaults=2 cycles=4934002
+multi-asset activation vaults=2 cycles=322776
+Factory VM Alice 2,000 CKB ReducedRelease: cycles=9064141 tx_bytes=3296 witness0_bytes=1837 frame_bytes=0 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+Factory retained custody after Alice: vault_capacity_shannons=780000000000 reserve_shannons=70000000000 business_ckb_shannons=710000000000 selected_rights_root=e0859c7d98ae66c6beb4811c2105cb73a5dcb2a935d5e97c05ebc771d6c72c53
+multi-asset publication vaults=2 cycles=4956689
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_rejects_cloned_state_outpoint_and_state_lock_alias ... ok
+multi-asset funding vaults=1 cycles=4945322 bytes=1958
+Factory VM retained Factory activation: cycles=1947906 tx_bytes=1329 witness0_bytes=181 frame_bytes=0 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+multi-asset activation vaults=1 cycles=276177
+multi-asset funding vaults=1 cycles=4873588 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_rejects_duplicate_state_and_reserve_fee_diversion ... ok
+multi-asset publication vaults=1 cycles=4813625
+multi-asset publication vaults=1 cycles=4941937
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_rejects_missing_source_vault_even_with_fresh_signature ... ok
+multi-asset funding vaults=2 cycles=4937620 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_rejects_freshly_signed_token_change ... ok
+multi-asset publication vaults=2 cycles=4906768
+multi-asset funding vaults=2 cycles=5008192 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+Factory VM Bob selected-rights ReducedChild: cycles=9926795 tx_bytes=5797 witness0_bytes=3622 frame_bytes=3602 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+multi-asset publication vaults=2 cycles=4960774
+multi-asset funding vaults=1 cycles=4956576 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=1 cycles=4936563
+Factory retained custody after Bob child: vault_capacity_shannons=730000000000 reserve_shannons=30000000000 business_ckb_shannons=700000000000 bob_remaining_shannons=350000000000 charlie_remaining_shannons=300000000000 child_capacity_shannons=50000000000
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_retained_successor_reactivates_without_member_signatures ... ok
+Factory VM retained Factory activation: cycles=1954681 tx_bytes=1329 witness0_bytes=181 frame_bytes=0 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+multi-asset funding vaults=2 cycles=4976036 bytes=2627
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_rejects_token_claim_burn_for_extra_ckb_payout ... ok
+multi-asset activation vaults=2 cycles=322776
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_rejects_retained_reserve_one_below_occupied_floor ... ok
+multi-asset publication vaults=2 cycles=4983437
+multi-asset funding vaults=1 cycles=4916889 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset funding vaults=1 cycles=4941310 bytes=2228
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_rejects_replayed_frame_and_stale_before_header ... ok
+multi-asset funding vaults=1 cycles=4941706 bytes=2228
+Factory reduced release assets=8 members=16 claims=9 cycles=46046800 bytes=28519
+test multi_asset::factory::reduced::factory_multi_asset_reduced_release_maximum_eight_types_sixteen_members_executes ... ok
+multi-asset activation vaults=1 cycles=284750
+multi-asset activation vaults=1 cycles=284750
+multi-asset publication vaults=1 cycles=4941043
+multi-asset publication vaults=1 cycles=4895185
+multi-asset publication vaults=1 cycles=4878215
+Factory VM epoch opening: cycles=14562495 tx_bytes=2065 witness0_bytes=954 frame_bytes=934 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+multi-asset funding vaults=1 cycles=5011962 bytes=2228
+multi-asset funding vaults=2 cycles=4965952 bytes=2627
+multi-asset activation vaults=1 cycles=284750
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=1 cycles=4961024
+multi-asset publication vaults=2 cycles=4989238
+multi-asset funding vaults=1 cycles=4895814 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=1 cycles=4859005
+multi-asset funding vaults=1 cycles=4963610 bytes=2228
+test multi_asset::factory::reduced::delegation::factory_vault_delegation_rejects_foreign_missing_and_aliased_source_types ... ok
+multi-asset activation vaults=1 cycles=284750
+multi-asset publication vaults=1 cycles=4916392
+test multi_asset::factory::reduced::factory_multi_asset_transition_all_member_type_replacement_needs_independent_new_type_funding ... ok
+multi-asset funding vaults=2 cycles=4966009 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset funding vaults=1 cycles=4979026 bytes=2228
+multi-asset publication vaults=2 cycles=4907584
+multi-asset activation vaults=1 cycles=284750
+test multi_asset::factory::reduced::factory_multi_asset_transition_full_consent_funded_splice_in_and_signature_roles ... ok
+multi-asset funding vaults=2 cycles=4931659 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=1 cycles=4900359
+multi-asset funding vaults=1 cycles=4898653 bytes=2228
+multi-asset funding vaults=8 cycles=5545962 bytes=7568
+multi-asset activation vaults=1 cycles=284750
+multi-asset publication vaults=2 cycles=4961937
+multi-asset activation vaults=8 cycles=701611
+test multi_asset::factory::reduced::factory_multi_asset_transition_entire_type_exit_cannot_charge_retained_peer_ckb ... ok
+multi-asset publication vaults=1 cycles=4933128
+Factory VM successor-epoch fallback: cycles=7538108 tx_bytes=1674 witness0_bytes=563 frame_bytes=543 state_data_bytes=379 state_cell_output_packed_bytes=206 state_lock_script_packed_bytes=85 state_lock_script_capacity_bytes=65 state_type_script_packed_bytes=97 state_type_script_capacity_bytes=77 state_serialized_occupied_bytes=529 state_occupied_shannons=52900000000 state_capacity_shannons=100000000000 fee_shannons=5000000
+test multi_asset::factory::adjudication::factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_maturity ... ok
+multi-asset publication vaults=8 cycles=5286440
+multi-asset funding vaults=2 cycles=4972004 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset funding vaults=2 cycles=4996786 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+test multi_asset::factory::reduced::factory_multi_asset_transition_full_custody_executes ... ok
+multi-asset publication vaults=2 cycles=4978523
+multi-asset publication vaults=2 cycles=4987606
+test multi_asset::factory::reduced::factory_multi_asset_transition_external_payout_topup_cannot_use_peer_reserve_or_unfunded_capacity ... ok
+multi-asset funding vaults=2 cycles=4920189 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+test multi_asset::factory::reduced::factory_multi_asset_reduced_rights_rejects_u128_group_overflow_with_valid_locality_proofs ... ok
+multi-asset publication vaults=2 cycles=4966466
+multi-asset funding vaults=2 cycles=4981203 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset funding vaults=2 cycles=5008722 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=2 cycles=4863119
+multi-asset publication vaults=2 cycles=4939297
+multi-asset funding vaults=2 cycles=5009045 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+test multi_asset::factory::reduced::factory_multi_asset_transition_entire_type_exit_preserves_peer_ckb_in_plain_retained_vault ... ok
+test multi_asset::factory::reduced::factory_multi_asset_transition_reduced_child_rejects_modified_child_keys_after_parent_resigning ... ok
+multi-asset publication vaults=2 cycles=4944752
+multi-asset funding vaults=2 cycles=4954499 bytes=2627
+multi-asset funding vaults=2 cycles=5038346 bytes=3543
+multi-asset activation vaults=2 cycles=322776
+multi-asset activation vaults=2 cycles=389316
+multi-asset publication vaults=2 cycles=4972462
+Factory reduced child cycles=12533949 bytes=6962
+test multi_asset::factory::reduced::factory_multi_asset_transition_reduced_child_uses_same_partition_and_child_creation_verifier ... ok
+test multi_asset::factory::reduced::factory_multi_asset_transition_reduced_child_rejects_freshly_authorized_physical_redistribution ... ok
+Factory operation=ReducedRights cycles=11120539
+multi-asset publication vaults=2 cycles=5017248
+multi-asset funding vaults=1 cycles=4906415 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset funding vaults=2 cycles=4931683 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=1 cycles=4891591
+test multi_asset::factory::reduced::factory_multi_asset_transition_reduced_child_private_exit_and_host_signing_prerequisite ... ok
+multi-asset publication vaults=2 cycles=4972581
+multi-asset funding vaults=8 cycles=5556505 bytes=7568
+multi-asset activation vaults=8 cycles=701611
+multi-asset funding vaults=1 cycles=4913419 bytes=2228
+multi-asset activation vaults=1 cycles=284750
+test multi_asset::factory::reduced::factory_multi_asset_transition_rejects_vault_spending_through_metadata_authority ... ok
+multi-asset publication vaults=8 cycles=5224408
+multi-asset publication vaults=1 cycles=4980949
+multi-asset funding vaults=2 cycles=4953842 bytes=2627
+multi-asset funding vaults=2 cycles=4983645 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=2 cycles=4970773
+multi-asset publication vaults=2 cycles=4922719
+test multi_asset::multi_asset_initial_exit_cannot_publish_settling_state_zero ... ok
+Factory operation=ReducedDeposit cycles=11449491
+test multi_asset::factory::reduced::factory_multi_asset_transition_reduced_rights_and_funded_deposit_execute ... ok
+test multi_asset::factory::reduced::factory_multi_asset_transition_rejects_external_token_underfunding_with_permissive_asset ... ok
+test multi_asset::factory::reduced::factory_multi_asset_transition_suboccupied_ckb_claim_merges_with_external_wallet_change ... ok
+multi-asset funding vaults=8 cycles=5445303 bytes=6652
+multi-asset activation vaults=8 cycles=635413
+multi-asset funding vaults=2 cycles=4982992 bytes=2860
+multi-asset activation vaults=2 cycles=331461
+multi-asset funding vaults=2 cycles=4979444 bytes=2860
+multi-asset funding vaults=3 cycles=5050667 bytes=3259
+test multi_asset::factory::reduced::factory_multi_asset_transition_token_only_claim_uses_external_recipient_reserve_without_peer_ckb ... ok
+multi-asset publication vaults=8 cycles=5186982
+multi-asset activation vaults=2 cycles=332117
+multi-asset activation vaults=3 cycles=369649
+multi-asset publication vaults=2 cycles=4986115
+multi-asset publication vaults=2 cycles=4926982
+multi-asset publication vaults=3 cycles=4976472
+multi-asset funding vaults=2 cycles=4995470 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+test multi_asset::multi_asset_one_sided_full_set_finalise ... ok
+multi-asset finalise vaults=8 cycles=1980195 bytes=6941
+test multi_asset::multi_asset_maximum_candidate_set_full_lifecycle ... ok
+test multi_asset::multi_asset_plain_fee_change_can_share_the_carrier_refund_address ... ok
+multi-asset publication vaults=2 cycles=5025449
+test multi_asset::multi_asset_plain_ckb_and_two_xudt_full_lifecycle ... ok
+multi-asset funding vaults=2 cycles=4912563 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+multi-asset funding vaults=2 cycles=4988639 bytes=2860
+multi-asset funding vaults=2 cycles=5032145 bytes=2860
+test multi_asset::multi_asset_publication_uses_sponsor_without_spending_carrier_or_vaults ... ok
+multi-asset activation vaults=2 cycles=332117
+multi-asset activation vaults=2 cycles=332117
+Factory reduced child assets=8 children=4 members=16 claims=9 cycles=57578789 bytes=58905
+test multi_asset::factory::reduced::factory_multi_asset_transition_reduced_child_maximum_bounded_shape_executes ... ok
+multi-asset publication vaults=2 cycles=4970854
+multi-asset publication vaults=2 cycles=4964391
+multi-asset publication vaults=2 cycles=4997809
+multi-asset funding vaults=2 cycles=4953454 bytes=2627
+multi-asset funding vaults=2 cycles=5049002 bytes=2860
+multi-asset activation vaults=2 cycles=322776
+multi-asset activation vaults=2 cycles=332117
+test multi_asset::multi_asset_rejects_activation_with_reordered_direct_dependencies ... ok
+multi-asset funding vaults=2 cycles=5059372 bytes=2860
+test multi_asset::multi_asset_rejects_activation_carrier_fee_leakage ... ok
+multi-asset activation vaults=2 cycles=332117
+multi-asset publication vaults=2 cycles=4884663
+test multi_asset::multi_asset_rejects_byte_identical_vault_substitution ... ok
+multi-asset funding vaults=2 cycles=4934285 bytes=2860
+multi-asset publication vaults=2 cycles=4927359
+multi-asset activation vaults=2 cycles=332117
+multi-asset publication vaults=2 cycles=4921737
+multi-asset funding vaults=2 cycles=5070841 bytes=2860
+multi-asset funding vaults=2 cycles=4960931 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+multi-asset funding vaults=2 cycles=4978406 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+multi-asset publication vaults=2 cycles=4992396
+multi-asset activation vaults=2 cycles=332117
+test multi_asset::multi_asset_rejects_missing_carrier_refund ... ok
+multi-asset publication vaults=2 cycles=4986021
+test multi_asset::multi_asset_rejects_extra_vault_input ... ok
+multi-asset publication vaults=2 cycles=4965647
+multi-asset publication vaults=2 cycles=4931884
+test multi_asset::multi_asset_rejects_fake_state_authority ... ok
+test multi_asset::multi_asset_rejects_payout_reallocation_not_in_signed_descriptor ... ok
+test multi_asset::multi_asset_rejects_partial_set_retirement ... ok
+multi-asset funding vaults=2 cycles=4956371 bytes=2860
+multi-asset funding vaults=2 cycles=5022089 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+test multi_asset::multi_asset_rejects_premature_finalise ... ok
+multi-asset activation vaults=2 cycles=332117
+multi-asset funding vaults=3 cycles=5017470 bytes=3259
+multi-asset funding vaults=3 cycles=5023617 bytes=3259
+multi-asset publication vaults=2 cycles=4891806
+multi-asset publication vaults=2 cycles=4943019
+multi-asset activation vaults=3 cycles=369649
+multi-asset activation vaults=3 cycles=369649
+multi-asset funding vaults=3 cycles=4985658 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset publication vaults=3 cycles=4960845
+multi-asset funding vaults=3 cycles=5056109 bytes=3259
+multi-asset publication vaults=3 cycles=4959546
+multi-asset activation vaults=3 cycles=369649
+multi-asset publication vaults=3 cycles=5015355
+test multi_asset::multi_asset_rejects_signed_publication_in_changed_chain_context ... ok
+multi-asset funding vaults=2 cycles=4931672 bytes=2627
+multi-asset activation vaults=2 cycles=322776
+multi-asset publication vaults=3 cycles=5009610
+test multi_asset::multi_asset_root_creation_rejects_transaction_replacement ... ok
+multi-asset funding vaults=3 cycles=5033370 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset publication vaults=2 cycles=4977780
+multi-asset publication vaults=3 cycles=4954022
+test multi_asset::multi_asset_splice_rejects_reserve_business_reclassification_even_with_valid_bridge_signatures ... ok
+multi-asset funding vaults=2 cycles=4951842 bytes=2860
+multi-asset funding vaults=3 cycles=5007004 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset activation vaults=2 cycles=332117
+multi-asset splice count=2 plain=true change=ReplaceOne maximum_scripts=false cycles=11846044 bytes=5387
+multi-asset funding vaults=3 cycles=5088582 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset publication vaults=3 cycles=5010159
+multi-asset publication vaults=2 cycles=4904304
+multi-asset publication vaults=3 cycles=4981663
+test multi_asset::multi_asset_splice_independently_rejects_mint_under_a_permissive_asset_type ... ok
+multi-asset funding vaults=3 cycles=4990101 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset finalise vaults=2 cycles=812106 bytes=2477
+test multi_asset::multi_asset_two_xudt_full_lifecycle ... ok
+multi-asset publication vaults=3 cycles=4987775
+multi-asset funding vaults=8 cycles=5517020 bytes=6652
+test multi_asset::factory::reduced::factory_multi_asset_transition_interop_fixture_matrix ... ok
+multi-asset activation vaults=8 cycles=635413
+multi-asset funding vaults=1 cycles=4940075 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=8 cycles=5205006
+multi-asset funding vaults=3 cycles=5007560 bytes=3259
+multi-asset funding vaults=3 cycles=5110669 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset activation vaults=3 cycles=369649
+multi-asset funding vaults=3 cycles=5115936 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset publication vaults=1 cycles=4858798
+multi-asset publication vaults=3 cycles=4982329
+multi-asset funding vaults=3 cycles=5089383 bytes=3259
+multi-asset publication vaults=3 cycles=5037682
+test multi_asset::splice_delegation_requires_the_old_type_to_verify_the_global_bridge ... ok
+multi-asset activation vaults=3 cycles=369649
+multi-asset publication vaults=3 cycles=5014672
+multi-asset publication vaults=3 cycles=4938245
+multi-asset funding vaults=3 cycles=5034124 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset splice count=8 plain=false change=ReplaceAll maximum_scripts=false cycles=14438251 bytes=12166
+test multi_asset::typed_conditional::typed_batch_vm_resolves_above_u64_without_capacity_or_type_substitution ... ok
+multi-asset publication vaults=3 cycles=4966070
+multi-asset funding vaults=3 cycles=5055134 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+test multi_asset::multi_asset_splice_requires_both_bridge_and_new_creation_authorizations ... ok
+test multi_asset::typed_conditional::typed_batch_rejects_early_refund_wrong_preimage_and_cross_batch_witness ... ok
+multi-asset publication vaults=3 cycles=4982003
+test multi_asset::typed_conditional::typed_condition_requires_future_token_payout_capacity_even_at_zero_settled_balance ... ok
+multi-asset funding vaults=3 cycles=5000769 bytes=3259
+multi-asset funding vaults=2 cycles=5005848 bytes=2860
+multi-asset activation vaults=3 cycles=369649
+multi-asset activation vaults=2 cycles=332117
+COUNTED_COST {"assets":1,"close_bytes":2336,"close_cycles":5548502,"finalise_bytes":1772,"finalise_cycles":1050345,"fulfill_bytes":707,"fulfill_cycles":70914,"plain":true,"refund_bytes":675,"refund_cycles":66184,"transfers":1}
+multi-asset publication vaults=3 cycles=5004969
+multi-asset publication vaults=2 cycles=4959988
+multi-asset funding vaults=3 cycles=5066828 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset funding vaults=3 cycles=5365649 bytes=4514
+test multi_asset::typed_conditional::typed_conditional_complete_custody_and_independent_mixed_resolutions ... ok
+multi-asset funding vaults=3 cycles=5045299 bytes=3259
+multi-asset funding vaults=1 cycles=4890311 bytes=1958
+multi-asset activation vaults=3 cycles=369649
+multi-asset activation vaults=3 cycles=650990
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=3 cycles=5003141
+multi-asset publication vaults=3 cycles=5296740
+multi-asset publication vaults=1 cycles=4912916
+multi-asset publication vaults=3 cycles=5015051
+multi-asset funding vaults=8 cycles=5466809 bytes=7335
+multi-asset splice count=2 plain=false change=AddOne maximum_scripts=false cycles=11645715 bytes=5101
+multi-asset activation vaults=8 cycles=692615
+Factory metadata rights=10 assets=8 members=16 maxscripts512 cycles=46920219 bytes=13618
+test multi_asset::factory::reduced::factory_multi_asset_transition_ten_right_metadata_preserves_flat_profile_atomic_capacity ... ok
+test multi_asset::typed_conditional::typed_conditions_fund_activate_and_exit_from_the_original_initial_recovery ... ok
+test state_lock_accepts_input_with_expected_state_type ... ok
+test state_lock_rejects_untyped_input ... ok
+test multi_asset::typed_conditional::typed_conditional_cooperative_close_preserves_every_independent_batch ... ok
+multi-asset publication vaults=8 cycles=5250100
+multi-asset funding vaults=3 cycles=5105457 bytes=3259
+test multi_asset::typed_conditional::typed_conditional_rejects_asset_substitution_and_token_diversion ... ok
+multi-asset activation vaults=3 cycles=369649
+multi-asset funding vaults=2 cycles=4999719 bytes=2860
+multi-asset activation vaults=2 cycles=332117
+multi-asset publication vaults=3 cycles=4980526
+COUNTED_COST {"assets":1,"close_bytes":2612,"close_cycles":5704506,"finalise_bytes":2048,"finalise_cycles":1158626,"fulfill_bytes":1082,"fulfill_cycles":102739,"plain":true,"refund_bytes":954,"refund_cycles":79111,"transfers":4}
+multi-asset publication vaults=2 cycles=4943600
+multi-asset funding vaults=3 cycles=5089273 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset funding vaults=1 cycles=4885040 bytes=1958
+multi-asset activation vaults=1 cycles=276177
+multi-asset publication vaults=3 cycles=5015308
+multi-asset publication vaults=1 cycles=4908285
+typed-max finalise cycles=7357916 bytes=15118
+typed-max asset=0 fulfill_cycles=148274 refund_cycles=100847 bytes=2498
+typed-max asset=1 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+multi-asset splice count=2 plain=false change=RemoveOne maximum_scripts=false cycles=11260824 bytes=3985
+typed-max asset=2 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+typed-max asset=3 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+typed-max asset=4 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+typed-max asset=5 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+typed-max asset=6 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+typed-max asset=7 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+test multi_asset::typed_conditional::typed_conditions_splice_creation_recovery_activation_and_terminal_claims ... ok
+COUNTED_COST {"assets":1,"close_bytes":2980,"close_cycles":5789348,"finalise_bytes":2416,"finalise_cycles":1323460,"fulfill_bytes":1582,"fulfill_cycles":148274,"plain":true,"refund_bytes":1326,"refund_cycles":100847,"transfers":8}
+multi-asset funding vaults=8 cycles=5496780 bytes=7568
+multi-asset funding vaults=8 cycles=5513366 bytes=7568
+multi-asset activation vaults=8 cycles=701611
+multi-asset activation vaults=8 cycles=701611
+multi-asset funding vaults=1 cycles=4936196 bytes=2228
+multi-asset publication vaults=8 cycles=5194796
+multi-asset activation vaults=1 cycles=284750
+multi-asset publication vaults=8 cycles=5263476
+multi-asset funding vaults=3 cycles=5013023 bytes=3259
+multi-asset activation vaults=3 cycles=369661
+multi-asset publication vaults=1 cycles=4883202
+multi-asset publication vaults=3 cycles=4982321
+multi-asset splice count=8 plain=false change=ReplaceAll maximum_scripts=true cycles=15339672 bytes=24494
+typed-max finalise cycles=7398476 bytes=15307
+typed-max asset=0 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+COUNTED_COST {"assets":1,"close_bytes":2562,"close_cycles":5621788,"finalise_bytes":1998,"finalise_cycles":1080525,"fulfill_bytes":946,"fulfill_cycles":86299,"plain":false,"refund_bytes":914,"refund_cycles":81569,"transfers":1}
+typed-max asset=1 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+typed-max asset=2 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+typed-max asset=3 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+typed-max asset=4 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+multi-asset funding vaults=3 cycles=5055923 bytes=3259
+multi-asset funding vaults=1 cycles=4973480 bytes=2228
+test multi_asset::multi_asset_splice_reanchors_full_set_with_asset_admission_withdrawal_and_recovery ... ok
+typed-max asset=5 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+multi-asset activation vaults=1 cycles=284750
+multi-asset activation vaults=3 cycles=369649
+typed-max asset=6 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+typed-max asset=7 fulfill_cycles=163708 refund_cycles=116281 bytes=2737
+test multi_asset::typed_conditional::typed_conditions_maximum_eight_assets_sixty_four_conditions_and_script_bounds ... ok
+multi-asset publication vaults=1 cycles=4900613
+multi-asset publication vaults=3 cycles=4991974
+COUNTED_COST {"assets":1,"close_bytes":2838,"close_cycles":5727872,"finalise_bytes":2274,"finalise_cycles":1185982,"fulfill_bytes":1321,"fulfill_cycles":118145,"plain":false,"refund_bytes":1193,"refund_cycles":94517,"transfers":4}
+multi-asset funding vaults=1 cycles=4952215 bytes=2228
+multi-asset funding vaults=3 cycles=4978591 bytes=3259
+multi-asset activation vaults=1 cycles=284750
+multi-asset activation vaults=3 cycles=369667
+multi-asset publication vaults=1 cycles=4867105
+multi-asset publication vaults=3 cycles=4955221
+COUNTED_COST {"assets":1,"close_bytes":3206,"close_cycles":5914249,"finalise_bytes":2642,"finalise_cycles":1348600,"fulfill_bytes":1821,"fulfill_cycles":163708,"plain":false,"refund_bytes":1565,"refund_cycles":116281,"transfers":8}
+multi-asset funding vaults=3 cycles=5072691 bytes=3259
+multi-asset activation vaults=3 cycles=369649
+multi-asset publication vaults=3 cycles=4927609
+multi-asset funding vaults=8 cycles=5445106 bytes=6652
+multi-asset activation vaults=8 cycles=635413
+multi-asset publication vaults=8 cycles=5292755
+test multi_asset::multi_asset_splice_rejects_body_changes_clone_partial_sets_withdrawal_and_carrier_substitution ... ok
+COUNTED_COST {"assets":8,"close_bytes":9345,"close_cycles":8664048,"finalise_bytes":8781,"finalise_cycles":5100253,"fulfill_bytes":946,"fulfill_cycles":86299,"plain":false,"refund_bytes":914,"refund_cycles":81569,"transfers":1}
+multi-asset funding vaults=8 cycles=5488295 bytes=6652
+multi-asset activation vaults=8 cycles=635413
+multi-asset publication vaults=8 cycles=5225846
+COUNTED_COST {"assets":8,"close_bytes":11553,"close_cycles":9484606,"finalise_bytes":10989,"finalise_cycles":5976533,"fulfill_bytes":1321,"fulfill_cycles":118145,"plain":false,"refund_bytes":1193,"refund_cycles":94517,"transfers":4}
+multi-asset funding vaults=8 cycles=5477882 bytes=6652
+multi-asset activation vaults=8 cycles=635413
+multi-asset publication vaults=8 cycles=5165824
+COUNTED_COST {"assets":8,"close_bytes":14497,"close_cycles":10313848,"finalise_bytes":13933,"finalise_cycles":7264717,"fulfill_bytes":1821,"fulfill_cycles":163708,"plain":false,"refund_bytes":1565,"refund_cycles":116281,"transfers":8}
+test multi_asset::typed_conditional::counted_conditions_one_four_eight_transfers_and_one_eight_assets ... ok
+
+test result: ok. 115 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 47.96s

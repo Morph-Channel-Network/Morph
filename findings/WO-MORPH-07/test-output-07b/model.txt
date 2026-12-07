@@ -1,0 +1,15 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.91s
+     Running tests/wo_morph_06_model.rs (/home/timot/wo-morph-07-target-tests/debug/deps/wo_morph_06_model-94f4c171df0edf86)
+
+running 9 tests
+test authorization::opening_requires_ordered_n_of_n_and_signer_reservations_survive_restart ... ok
+test lifecycle::lifecycle_accepts_sequence_one_and_restarts_maturity_on_higher_correction ... ok
+test lifecycle::correction_height_and_maturity_revision_overflows_are_atomic ... ok
+test recovery::rejected_overflow_transitions_leave_canonical_state_unchanged ... ok
+test proofs::compact_proofs_prove_exact_leaf_membership_and_stale_or_tampered_proofs_fail ... ok
+test backing::fully_signed_excessive_allocation_is_rejected_by_backing_and_failures_are_atomic ... ok
+test fallback::funding_and_every_open_epoch_have_permissionless_authenticated_fallback ... ok
+test custody_context::successor_epoch_inherits_post_withdrawal_child_custody_and_deposit_updates_outpoints ... ok
+test recovery::withheld_certificates_incomplete_child_receipts_and_controlled_rollback_are_explicit ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.09s

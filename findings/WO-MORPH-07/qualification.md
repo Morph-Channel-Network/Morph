@@ -1,15 +1,19 @@
 # WO-MORPH-07 qualification evidence
 
-**Checkpoint result: PARTIAL.** The phase-aware adjudication lifecycle and
-Alice's reduced CKB withdrawal execute in CKB-VM. The full requested lifecycle
-is not complete because Bob's post-adjudication child creation and terminal
-full-materialisation rights mapping remain unqualified. This report is scoped
-to this local research checkpoint only.
+**WO-MORPH-07B result: PARTIAL.** The adjudication lifecycle now continues
+through Alice's selected-right withdrawal, Bob's selected-right child creation,
+retained Factory reactivation, and a second explicitly authorized epoch. The
+actual ReducedChild transaction and existing child private-exit recovery path
+execute in CKB-VM. The checkpoint remains partial because phase-gate adversarial
+coverage is incomplete for every witness route and terminal MORPHFM still has
+no selected-rights-to-payout mapping. The N-of-N cooperative redistribution
+route is distinct in its authorization strength and is not adjudicated-rights
+settlement. No node timing or reorganization claim is made.
 
 ## Workspace and build environment
 
 - Isolated checkout: `C:\Users\timot\.codex-plus\worktrees\wo-morph-07\Morph`
-- Branch base/fallback: `4bc7d5287df6fc0aeb0751b7d97fa6b1e64a2164`
+- Protected WO-MORPH-07 fallback: `497adcb67a8806d0c1520ef82a8dcded45dfdec7`
 - Branch: `research/wo-morph-07`
 - Linux build mirror: `/home/timot/wo-morph-07-src` on ext4 (`/dev/sdd`)
 - Toolchain: Rust `1.95.0 (59807616e 2026-04-14)`
@@ -22,13 +26,13 @@ to this local research checkpoint only.
 
 | Command | Observed result |
 | --- | --- |
-| `make build-contracts` | PASS; pinned RISC-V release ELFs built. |
-| `cargo +1.95.0 fmt --all --check` | PASS. |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 check --locked -p morph-core --test contract_scripts` | PASS. |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test wo_morph_06_model -- --test-threads=1` | PASS, 9/9. |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-script-common --lib -- --test-threads=1` | PASS, 13/13. |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored --test-threads=1` | PASS, 115/115. |
-| `WO_MORPH_07_FIXTURES=/home/timot/wo-morph-07-src/findings/WO-MORPH-07/transaction-fixtures.json CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_maturity -- --ignored --nocapture` | PASS, 1/1; generated 11 packed CKB transaction fixtures. |
+| `cargo +1.95.0 fmt --all --check` | PASS after the final measurement change. |
+| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test wo_morph_06_model -- --nocapture` | PASS, 9/9. |
+| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-script-common --lib -- --nocapture` | PASS, 13/13. |
+| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored --nocapture` | PASS, 115/115 after the final lifecycle and capacity changes. |
+| `WO_MORPH_07_FIXTURES=/mnt/c/Users/timot/.codex-plus/worktrees/wo-morph-07/Morph/findings/WO-MORPH-07/transaction-fixtures-07b.json CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_maturity -- --ignored --nocapture` | PASS, 1/1; generated 13 packed CKB transactions. |
+
+Exact captured stdout/stderr is preserved in [`test-output-07b`](test-output-07b/): nine model results, 13 shared-library results, all 115 contract regression results, and the extended lifecycle measurements.
 
 The nine preserved WO-06C model tests passed individually:
 
@@ -54,42 +58,64 @@ and a correctly N-of-N-signed RESOLVED metadata update that tries to replace
 the selected root without opening a successor epoch. Both relative and
 absolute `since` encodings are checked on the maturity path.
 
-## Lifecycle measurements
+## WO-MORPH-07B lifecycle and resource measurements
 
-CKB uses `100,000,000` Shannons per CKB. Values below are from the passing
-CKB-VM test; cycle counts are VM cycles, not production-node wall time.
+CKB capacity uses 100,000,000 Shannons per CKB and one CKB per occupied byte.
+The measurement asserts both `CellOutput::occupied_capacity` and the direct
+formula `8 + lock(32 + hash-type byte + args) + Type(32 + hash-type byte + args)
++ data bytes`, using the actual packed State output Scripts and data. The
+previous `52.9 CKB` label was a unit-conversion error: 52,900,000,000 Shannons
+is **529 CKB**. The old 306-byte State is **456 CKB**; the 379-byte versioned
+State is **529 CKB**, a 73 CKB increase. The packed CellOutput is 206 bytes;
+its occupied-capacity calculation counts the CKB-defined Script payloads, not
+Molecule table/offset overhead. The existing 1,000 CKB State carrier exceeds
+the versioned State minimum by 471 CKB.
+
+The passing lifecycle records a real standard CKB secp256k1-blake160 SighashAll
+fee wallet input, deployed pinned system lock/data scripts, a recoverable
+signature checked against the wallet key, and change returned to that same
+wallet. State-only adjudication transitions spend an independent 1,000 CKB
+fee cell, return 999.95 CKB, and pay 0.05 CKB (5,000,000 Shannons). Reduced
+withdrawal/child fixtures likewise authenticate their fee wallet; the child
+transaction separately funds its child carrier. Unauthorized fee signature,
+change amount/lock diversion, zero-fee adjudication, State-carrier diversion,
+and Vault input attempts are rejected. This qualifies the test fixture's lock
+authorization and conservation, not wallet operation on a production node.
+
+Observed final CKB-VM lifecycle metrics (cycle counts vary slightly between
+runs due to test setup; the exact passing run is recorded in the test log):
 
 | Operation | Cycles | Packed tx bytes | Witness 0 bytes | Frame bytes | Fee (Shannons) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Root funding fixture | 7,199,736 | 1,541 | 536 | — | Setup transaction; not an adjudication fee. |
 | Initial activation | 233,441 | 1,107 | 181 | — | 10,000 |
-| Epoch opening | 12,824,609 | 1,916 | 954 | 934 | 1,000,000 |
-| Opening-allocation fallback | 5,816,179 | 1,525 | 563 | 543 | 1,000,000 |
-| Sequence-1 certificate publication | 18,373,268 | 1,916 | 954 | 934 | 1,000,000 |
-| Higher-state correction, sequence 2 | 18,354,264 | 1,916 | 954 | 934 | 1,000,000 |
-| Maturity | 5,816,239 | 1,525 | 563 | 543 | 1,000,000 |
-| Alice's 2,000 CKB ReducedRelease | 7,359,612 | 3,123 | 1,837 | — | 1,000,000 |
-| Retained Factory activation | 236,149 | 1,180 | 181 | — | 1,000,000 |
-| Successor epoch opening | 12,837,040 | 1,916 | 954 | 934 | 1,000,000 |
-| Successor opening fallback | 5,816,179 | 1,525 | 563 | 543 | 1,000,000 |
+| Epoch opening | 14,495,612 | 2,065 | 954 | 934 | 5,000,000 |
+| Opening-allocation fallback | 7,534,066 | 1,674 | 563 | 543 | 5,000,000 |
+| Sequence-1 certificate publication | 20,163,144 | 2,065 | 954 | 934 | 5,000,000 |
+| Higher-state correction, sequence 2 | 20,100,836 | 2,065 | 954 | 934 | 5,000,000 |
+| Maturity | 7,502,193 | 1,674 | 563 | 543 | 5,000,000 |
+| Alice's 2,000 CKB ReducedRelease | 9,061,773 | 3,296 | 1,837 | — | 5,000,000 |
+| Retained Factory activation after Alice | 1,947,295 | 1,329 | 181 | — | 5,000,000 |
+| Bob's selected-rights ReducedChild | 9,945,278 | 5,797 | 3,622 | 3,602 | 5,000,000 |
+| Retained Factory activation after Bob | 1,956,037 | 1,329 | 181 | — | 5,000,000 |
+| Successor epoch opening | 14,616,467 | 2,065 | 954 | 934 | 5,000,000 |
+| Successor opening fallback | 7,499,866 | 1,674 | 563 | 543 | 5,000,000 |
 
-Every adjudication fee is computed from actual test transaction input and
-output capacities: an independent 100 CKB plain input returns 99.99 CKB in
-change, paying 0.01 CKB. Test fee inputs use the test harness's AlwaysSuccess
-lock; wallet signature authorization is not measured.
+After Alice's withdrawal, the retained Vault set is 7,800 CKB: 700 CKB reserve
+and 7,100 CKB business value. The selected root records Alice at zero, Bob at
+4,000 CKB and Charlie at 3,000 CKB. Bob's actual ReducedChild transaction
+materialises a 500 CKB child package from Bob's entitlement, leaving the
+retained Factory with 7,300 CKB (300 CKB reserve and 7,000 CKB business value).
+Bob's remaining claim is 3,500 CKB; Charlie remains at 3,000 CKB. Alice remains
+in the fixed roster. The retained Factory is activated against the actual
+post-child Vault OutPoint and its next epoch is opened by all current roster
+members; the new epoch's permissionless fallback executes without signatures.
 
-The old State data is 306 bytes. The explicit phase State is 379 bytes (+73).
-With identical Factory State lock and Type scripts, measured occupied minimum
-increases from 45.6 CKB to 52.9 CKB (+7.3 CKB). The State carrier remains
-1,000 CKB (100,000,000,000 Shannons) through the adjudication transactions.
-
-After Alice's withdrawal the retained Factory Vault output is
-780,000,000,000 Shannons (7,800 CKB): 70,000,000,000 reserve and
-710,000,000,000 business CKB. The new sparse rights root preserves Bob's
-4,000 CKB and Charlie's 3,000 CKB entries; Alice remains in the three-member
-roster with zero remaining claim. The second epoch is opened over this actual
-retained State and Vault OutPoint, and its opening fallback succeeds without
-participant signatures.
+The child transaction is verified by the existing ReducedChild wire/runtime
+path, including child funding, child participant/recovery authorization,
+private-exit delivery requirements, and the existing child activation and
+private-exit settlement helper. This proves the local CKB-VM fixture composes
+adjudicated rights with Morph's existing child recovery mechanism. It does not
+establish real-node timing, relay, or reorganization behavior.
 
 ## Baseline Factory cost comparison
 
@@ -111,13 +137,13 @@ existing multi-asset maximum profiles.
 
 ## Transaction fixtures
 
-[`transaction-fixtures.json`](transaction-fixtures.json) contains 11 complete
-packed transaction hex fixtures and raw transaction hashes: root funding,
-activation, epoch opening, fallback, sequence-1 publication, sequence-2
-correction, maturity, Alice's ReducedRelease, retained activation, successor
-opening and successor fallback. They are deterministic research artifacts
-using fixed test-only keys and Context cells; they are not production-wallet
-signatures or broadcastable transactions.
+[`transaction-fixtures-07b.json`](transaction-fixtures-07b.json) contains 13
+complete packed transaction hex fixtures and raw transaction hashes, including
+Bob's selected-rights ReducedChild transaction and post-child Factory
+activation. They are deterministic research artifacts using fixed test-only
+keys and Context cells; they are not production-wallet transactions or
+broadcastable transactions. The earlier [`transaction-fixtures.json`](transaction-fixtures.json)
+remains preserved as WO-MORPH-07 evidence.
 
 ## Contract ELF hashes and sizes
 
@@ -136,11 +162,27 @@ SHA-256 hashes are from the successful pinned `make build-contracts` output.
 
 ## Remaining qualification work
 
-The test currently stops after Alice's reduced withdrawal, retained Factory
-activation, and successor opening fallback. It does not execute Bob's child
-materialisation from the selected 4,000 CKB claim. It also does not yet provide
-phase-aware adversarial VM transactions for every legacy route, especially
-ReducedRights, ReducedDeposit, FullCustody and terminal MORPHFM. The retained
-MORPHFM path now preserves a phase-versioned selected rights root, but a
-terminal materialisation that consumes the Factory still needs a complete
-rights-to-payout/child mapping. Relative maturity is not node-tested.
+- Phase-bypass VM evidence currently verifies a fully signed MORPHFS metadata
+  update and an Alice ReducedRelease during OPEN. Runtime inspection enumerates
+  and phase-gates ReducedRights, ReducedDeposit, FullCustody, ReducedChild,
+  terminal MORPHFM, retained Factory activation, Vault-lock dispatch, and child
+  origin. Correctly signed, otherwise-valid forbidden-phase VM transactions
+  and permitted-phase positive controls are not yet present for every route.
+- Terminal MORPHFM does not bind each terminal payout or child allocation to a
+  selected rights record. The existing all-participant materialisation
+  signature authorizes its exact transaction against the consumed resolved
+  State OutPoint. That is a separate N-of-N cooperative redistribution path;
+  it is not a selected-rights settlement proof. No claim is made that omitted
+  or inconsistent terminal payouts are rejected as selected-right violations.
+  Adjudicated-right terminal settlement needs an explicit owner-to-payout
+  destination binding or must remain unavailable.
+- The corrected Model and VM tests exercise actual wallet locks in CKB-VM, but
+  node-level fee policy, relative-block acceptance timing, reorganization and
+  mempool races are outside this checkpoint.
+- A higher certificate can be withheld after signers exchange signatures.
+  Durable signer non-equivocation reservations are a host-model property here,
+  not an on-chain fair-exchange guarantee. No unconditional latest-state
+  guarantee is claimed.
+- Membership is fixed at three and the asset is native CKB. There is no
+  threshold signing, membership change, virtual channel, or production
+  deployment in this prototype.

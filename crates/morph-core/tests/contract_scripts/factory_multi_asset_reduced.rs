@@ -685,7 +685,7 @@ fn reduced_fixture_shape(
         activation,
     }
 }
-fn reduced_child_plan(
+pub(super) fn reduced_child_plan(
     base: &mut FactoryFixture,
     plan: &FactoryMultiAssetReducedRelease,
 ) -> FactoryMultiAssetMaterialisation {
