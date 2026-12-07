@@ -1,3 +1,7 @@
+#[path = "../../../../findings/WO-MORPH-08C/resolved_validation.rs"]
+mod resolved_validation;
+#[path = "../../../../findings/WO-MORPH-08C/transaction_bodies.rs"]
+mod transaction_bodies;
 use super::*;
 use ckb_testtool::ckb_types::core::{Capacity, ScriptHashType};
 use morph_core::types::{FactoryRight, FactoryRightId, FactoryRightKind};
@@ -6,6 +10,9 @@ use morph_core::{
     FactoryReducedReleasePayout, FactoryReducedReleaseRight, MultiAssetValue, VaultAsset,
 };
 use morph_script_common::factory_multi_asset as factory;
+use transaction_bodies::{
+    build_phase_transaction, build_reduced_child_body, build_reduced_release_body, sign_fee_input,
+};
 
 fn as_hash(raw: &[u8]) -> [u8; 32] {
     let mut out = [0; 32];
@@ -122,7 +129,7 @@ fn tx_with_frame(tx: &TransactionView, raw: &[u8]) -> TransactionView {
     tx.as_advanced_builder().set_witnesses(witnesses).build()
 }
 
-fn fee_wallet(context: &mut Context, key: &SigningKey) -> (Script, Vec<CellDep>) {
+fn fee_wallet<C: BuildContext>(context: &mut C, key: &SigningKey) -> (Script, Vec<CellDep>) {
     let lock_code = context.deploy_cell(Bytes::from(
         &include_bytes!(
             "../../../../vendor/ckb-system-scripts-0.5.4/specs/cells/secp256k1_blake160_sighash_all"
@@ -150,56 +157,8 @@ fn fee_wallet(context: &mut Context, key: &SigningKey) -> (Script, Vec<CellDep>)
     (lock, deps)
 }
 
-fn sign_fee_input(tx: TransactionView, input_index: usize, key: &SigningKey) -> TransactionView {
-    let input_count = tx.inputs().len();
-    assert!(input_index < input_count);
-    let mut witnesses: Vec<_> = tx.witnesses().into_iter().collect();
-    while witnesses.len() < input_count {
-        witnesses.push(WitnessArgs::default().as_bytes().pack());
-    }
-    let blank = WitnessArgs::default()
-        .as_builder()
-        .lock(Some(Bytes::from(vec![0; 65])).pack())
-        .build();
-    witnesses[input_index] = blank.as_bytes().pack();
-    let unsigned = tx.as_advanced_builder().set_witnesses(witnesses).build();
-
-    let first = unsigned.witnesses().get(input_index).unwrap().raw_data();
-    let mut preimage = unsigned.hash().as_slice().to_vec();
-    preimage.extend_from_slice(&(first.len() as u64).to_le_bytes());
-    preimage.extend_from_slice(&first);
-    for witness in unsigned.witnesses().into_iter().skip(input_count) {
-        let bytes = witness.raw_data();
-        preimage.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
-        preimage.extend_from_slice(&bytes);
-    }
-    let digest = blake2b256(&[&preimage]);
-    let (signature, recovery_id) = key.sign_prehash_recoverable(&digest);
-    let recovered =
-        k256::ecdsa::VerifyingKey::recover_from_prehash(&digest, &signature, recovery_id)
-            .expect("fee-wallet signature recovers locally");
-    assert_eq!(
-        recovered.to_sec1_point(true),
-        key.verifying_key().to_sec1_point(true),
-        "fee-wallet recoverable signature matches the committed wallet key",
-    );
-    let mut signature_bytes = [0; 65];
-    signature_bytes[..64].copy_from_slice(signature.to_bytes().as_ref());
-    signature_bytes[64] = recovery_id.to_byte();
-    let witness = WitnessArgs::default()
-        .as_builder()
-        .lock(Some(Bytes::copy_from_slice(&signature_bytes)).pack())
-        .build();
-    let mut witnesses: Vec<_> = unsigned.witnesses().into_iter().collect();
-    witnesses[input_index] = witness.as_bytes().pack();
-    unsigned
-        .as_advanced_builder()
-        .set_witnesses(witnesses)
-        .build()
-}
-
-fn create_fee_input(
-    context: &mut Context,
+fn create_fee_input<C: BuildContext>(
+    context: &mut C,
     key: &SigningKey,
     capacity: u64,
 ) -> (
@@ -208,7 +167,8 @@ fn create_fee_input(
     Vec<CellDep>,
 ) {
     let (lock, deps) = fee_wallet(context, key);
-    let out_point = context.create_cell(
+    let out_point = research_cell(
+        context,
         CellOutput::new_builder()
             .capacity(capacity)
             .lock(lock.clone())
@@ -218,8 +178,8 @@ fn create_fee_input(
     (out_point, lock, deps)
 }
 
-fn phase_tx(
-    f: &mut FactoryFixture,
+fn phase_tx<C: BuildContext>(
+    f: &mut FactoryFixture<C>,
     source: &TransactionView,
     data: &[u8],
     frame: &[u8],
@@ -228,8 +188,8 @@ fn phase_tx(
     phase_tx_with_fee(f, source, data, frame, since, 5_000_000)
 }
 
-fn phase_tx_with_fee(
-    f: &mut FactoryFixture,
+fn phase_tx_with_fee<C: BuildContext>(
+    f: &mut FactoryFixture<C>,
     source: &TransactionView,
     data: &[u8],
     frame: &[u8],
@@ -239,42 +199,29 @@ fn phase_tx_with_fee(
     let fee_key = signing_key(8);
     let (fee, fee_lock, fee_deps) =
         create_fee_input(&mut f.template.context, &fee_key, 100_000_000_000);
-    let tx = TransactionBuilder::default()
-        .input(
-            CellInput::new_builder()
-                .previous_output(point(source, 0))
-                .since(ckb_testtool::ckb_types::packed::Uint64::from(since))
-                .build(),
-        )
-        .input(CellInput::new_builder().previous_output(fee).build())
-        .output(state_cell(
-            CELL_CAPACITY,
-            &f.factory_state_lock,
-            &f.factory_type,
-        ))
-        .output_data(Bytes::copy_from_slice(data).pack())
-        .output(
-            CellOutput::new_builder()
-                .capacity(100_000_000_000 - fee_shannons)
-                .lock(fee_lock)
-                .build(),
-        )
-        .output_data(Bytes::new().pack())
-        .cell_deps(fee_deps)
-        .witness(
-            WitnessArgs::new_builder()
-                .input_type(Some(Bytes::copy_from_slice(frame)).pack())
-                .build()
-                .as_bytes()
-                .pack(),
-        )
-        .build();
+    let tx = build_phase_transaction(
+        point(source, 0),
+        f.factory_state_lock.clone(),
+        f.factory_type.clone(),
+        fee,
+        fee_lock,
+        fee_deps,
+        CELL_CAPACITY,
+        100_000_000_000,
+        data,
+        frame,
+        since,
+        fee_shannons,
+    );
     let tx = f.template.context.complete_tx(tx);
     sign_fee_input(tx, 1, &fee_key)
 }
 
-fn log_vm_metrics(
-    context: &Context,
+// Pure transaction construction: callers supply resolved cells and dependencies.
+// Signing and VM execution remain separate, so changing an input requires re-signing.
+
+fn log_vm_metrics<C: BuildContext>(
+    context: &C,
     operation: &str,
     tx: &TransactionView,
     cycles: u64,
@@ -384,7 +331,15 @@ fn bound_fixture_with_retention(
     duration: u64,
     retain: bool,
 ) -> (FactoryFixture, TransactionView, Vec<u8>, Vec<u8>, Vec<u8>) {
-    let mut f = build_factory_profile(0, true, 1, retain, 3, false);
+    bound_fixture_with_context(fixture_context(), duration, retain)
+}
+
+fn bound_fixture_with_context<C: BuildContext>(
+    context: C,
+    duration: u64,
+    retain: bool,
+) -> (FactoryFixture<C>, TransactionView, Vec<u8>, Vec<u8>, Vec<u8>) {
+    let mut f = build_factory_profile_with_context(context, 0, true, 1, retain, 3, false);
     let mut source = f.plan.source.clone();
     source.vaults[0].value.business_ckb = 900_000_000_000;
     let (rights, root) = claims([300_000_000_000; 3]);
@@ -404,7 +359,8 @@ fn bound_fixture_with_retention(
         .as_builder()
         .capacity(source.vaults[0].value.capacity().unwrap())
         .build();
-    let funding = f.template.context.create_cell(
+    let funding = research_cell(
+        &mut f.template.context,
         CellOutput::new_builder()
             .capacity(1_000_000_000_000)
             .lock(f.template.locks[0].clone())
@@ -413,6 +369,38 @@ fn bound_fixture_with_retention(
     );
     let mut root_inputs: Vec<_> = f.root.inputs().into_iter().collect();
     root_inputs.push(CellInput::new_builder().previous_output(funding).build());
+    let input_capacity: u64 = root_inputs
+        .iter()
+        .map(|input| {
+            let cell = f
+                .template
+                .context
+                .get_cell(&input.previous_output())
+                .unwrap()
+                .0;
+            let capacity: u64 = cell.capacity().unpack();
+            capacity
+        })
+        .sum();
+    let output_capacity: u64 = root_outputs
+        .iter()
+        .map(|output| {
+            let capacity: u64 = output.capacity().unpack();
+            capacity
+        })
+        .sum();
+    let change = input_capacity
+        .checked_sub(output_capacity)
+        .unwrap()
+        .checked_sub(5_000_000)
+        .unwrap();
+    root_outputs.push(
+        CellOutput::new_builder()
+            .capacity(change)
+            .lock(f.template.locks[0].clone())
+            .build(),
+    );
+    data.push(Bytes::new().pack());
     let unsigned = f
         .root
         .as_advanced_builder()
@@ -436,18 +424,15 @@ fn bound_fixture_with_retention(
             .pack(),
         ])
         .build();
-    let root_cycles = f
-        .template
-        .context
-        .verify_tx(&root_tx, MAX_CYCLES)
-        .expect("authenticated Factory root");
-    log_vm_metrics(
-        &f.template.context,
-        "root funding",
-        &root_tx,
-        root_cycles,
-        None,
-    );
+    if let Some(root_cycles) = f.template.context.verify_candidate(&root_tx, MAX_CYCLES) {
+        log_vm_metrics(
+            &f.template.context,
+            "root funding",
+            &root_tx,
+            root_cycles,
+            None,
+        );
+    }
     materialise(&mut f.template.context, &root_tx);
     f.root = root_tx.clone();
     let vault_points: Vec<_> = (0..source.vaults.len())
@@ -490,18 +475,15 @@ fn bound_fixture_with_retention(
             .pack(),
         ])
         .build();
-    let activation_cycles = f
-        .template
-        .context
-        .verify_tx(&activated, MAX_CYCLES)
-        .expect("exact Factory activation");
-    log_vm_metrics(
-        &f.template.context,
-        "activation",
-        &activated,
-        activation_cycles,
-        None,
-    );
+    if let Some(activation_cycles) = f.template.context.verify_candidate(&activated, MAX_CYCLES) {
+        log_vm_metrics(
+            &f.template.context,
+            "activation",
+            &activated,
+            activation_cycles,
+            None,
+        );
+    }
     materialise(&mut f.template.context, &activated);
 
     let manifest = source.encode().unwrap();
@@ -544,8 +526,8 @@ fn epoch_for(
     ])
 }
 
-fn opened(
-    f: &mut FactoryFixture,
+fn opened<C: BuildContext>(
+    f: &mut FactoryFixture<C>,
     source: &TransactionView,
     manifest: &[u8],
     points: &[u8],
@@ -595,24 +577,21 @@ fn opened(
         draft.hash(),
         "witness signatures do not alter the raw transaction hash"
     );
-    let cycles = f
-        .template
-        .context
-        .verify_tx(&tx, MAX_CYCLES)
-        .expect("authorized epoch opening");
-    log_vm_metrics(
-        &f.template.context,
-        "epoch opening",
-        &tx,
-        cycles,
-        Some(raw.len()),
-    );
+    if let Some(cycles) = f.template.context.verify_candidate(&tx, MAX_CYCLES) {
+        log_vm_metrics(
+            &f.template.context,
+            "epoch opening",
+            &tx,
+            cycles,
+            Some(raw.len()),
+        );
+    }
     materialise(&mut f.template.context, &tx);
     (tx, epoch)
 }
 
-fn cert_frame(
-    f: &FactoryFixture,
+fn cert_frame<C: BuildContext>(
+    f: &FactoryFixture<C>,
     source: &TransactionView,
     manifest: &[u8],
     points: &[u8],
@@ -648,8 +627,8 @@ fn cert_frame(
     raw
 }
 
-fn publish(
-    f: &mut FactoryFixture,
+fn publish<C: BuildContext>(
+    f: &mut FactoryFixture<C>,
     source: &TransactionView,
     manifest: &[u8],
     points: &[u8],
@@ -675,18 +654,15 @@ fn publish(
         f, source, manifest, points, rights, duration, seq, epoch, op,
     );
     let tx = phase_tx(f, source, &data, &raw, 0);
-    let cycles = f
-        .template
-        .context
-        .verify_tx(&tx, MAX_CYCLES)
-        .expect("complete N-of-N certificate");
-    log_vm_metrics(
-        &f.template.context,
-        "certificate publication/correction",
-        &tx,
-        cycles,
-        Some(raw.len()),
-    );
+    if let Some(cycles) = f.template.context.verify_candidate(&tx, MAX_CYCLES) {
+        log_vm_metrics(
+            &f.template.context,
+            "certificate publication/correction",
+            &tx,
+            cycles,
+            Some(raw.len()),
+        );
+    }
     materialise(&mut f.template.context, &tx);
     tx
 }
@@ -703,8 +679,11 @@ fn phase_context(header: &factory::FactoryMultiAssetStateHeader<'_>) -> Vec<u8> 
     context
 }
 
-fn reduced_alice_transaction(
-    f: &mut FactoryFixture,
+// Construct the raw custody-changing body from resolved inputs. The caller
+// supplies dependencies and must bind fresh operation and fee signatures.
+
+fn reduced_alice_transaction<C: BuildContext>(
+    f: &mut FactoryFixture<C>,
     source_state: &TransactionView,
     rights_before: [u128; 3],
     payout_capacity: u64,
@@ -795,50 +774,22 @@ fn reduced_alice_transaction(
     let fee_key = signing_key(8);
     let (fee, fee_lock, fee_deps) =
         create_fee_input(&mut f.template.context, &fee_key, 100_000_000_000);
-    let draft = f.template.context.complete_tx(
-        TransactionBuilder::default()
-            .input(
-                CellInput::new_builder()
-                    .previous_output(point(source_state, 0))
-                    .build(),
-            )
-            .input(
-                CellInput::new_builder()
-                    .previous_output(vault_point)
-                    .build(),
-            )
-            .input(CellInput::new_builder().previous_output(fee).build())
-            .output(state_cell(
-                CELL_CAPACITY,
-                &f.factory_state_lock,
-                &f.factory_type,
-            ))
-            .output_data(Bytes::from(after_data).pack())
-            .output(
-                CellOutput::new_builder()
-                    .capacity(retained.vaults[0].value.capacity().unwrap())
-                    .lock(f.factory_vault_lock.clone())
-                    .build(),
-            )
-            .output_data(Bytes::new().pack())
-            .output(
-                CellOutput::new_builder()
-                    .capacity(payout.value.capacity().unwrap())
-                    .lock(f.template.locks[0].clone())
-                    .build(),
-            )
-            .output_data(Bytes::new().pack())
-            .output(
-                CellOutput::new_builder()
-                    .capacity(100_000_000_000 - 5_000_000)
-                    .lock(fee_lock)
-                    .build(),
-            )
-            .output_data(Bytes::new().pack())
-            .cell_deps(fee_deps)
-            .witness(Bytes::new())
-            .build(),
-    );
+    let draft = f.template.context.complete_tx(build_reduced_release_body(
+        point(source_state, 0),
+        vault_point,
+        fee,
+        CELL_CAPACITY,
+        f.factory_state_lock.clone(),
+        f.factory_type.clone(),
+        after_data,
+        retained.vaults[0].value.capacity().unwrap(),
+        f.factory_vault_lock.clone(),
+        payout.value.capacity().unwrap(),
+        f.template.locks[0].clone(),
+        100_000_000_000 - 5_000_000,
+        fee_lock,
+        fee_deps,
+    ));
     plan.transaction_hash = draft.hash().unpack();
     let unsigned_phase = plan.encode_phase_unsigned(&phase_bytes).unwrap();
     let signing_digest = factory::FactoryReducedReleaseWitness::parse(&unsigned_phase)
@@ -858,8 +809,10 @@ fn reduced_alice_transaction(
     sign_fee_input(signed_operation, 2, &fee_key)
 }
 
-fn reduced_bob_child_transaction(
-    f: &mut FactoryFixture,
+// Assemble child outputs against the caller's resolved inputs and dependencies.
+
+fn reduced_bob_child_transaction<C: BuildContext>(
+    f: &mut FactoryFixture<C>,
     source_state: &TransactionView,
     rights_before: [u128; 3],
 ) -> (TransactionView, FactoryMultiAssetReducedRelease, u128) {
@@ -960,72 +913,22 @@ fn reduced_bob_child_transaction(
     let fee_capacity = 2 * CELL_CAPACITY + 5_000_000;
     let (fee, fee_lock, fee_deps) =
         create_fee_input(&mut f.template.context, &fee_key, fee_capacity);
-    let mut builder = TransactionBuilder::default().input(
-        CellInput::new_builder()
-            .previous_output(point(source_state, 0))
-            .build(),
+    let builder = build_reduced_child_body(
+        point(source_state, 0),
+        &points,
+        fee,
+        CELL_CAPACITY,
+        f.factory_state_lock.clone(),
+        f.factory_type.clone(),
+        &after_data,
+        retained.vaults[0].value.capacity().unwrap(),
+        f.factory_vault_lock.clone(),
+        plan.materialisation.as_ref().unwrap(),
+        &f.template.vault_types,
+        CELL_CAPACITY,
+        fee_lock,
+        fee_deps,
     );
-    for source_point in &points {
-        builder = builder.input(
-            CellInput::new_builder()
-                .previous_output(
-                    OutPoint::new_builder()
-                        .tx_hash(source_point.tx_hash.pack())
-                        .index(source_point.index)
-                        .build(),
-                )
-                .build(),
-        );
-    }
-    builder = builder
-        .input(CellInput::new_builder().previous_output(fee).build())
-        .output(state_cell(
-            CELL_CAPACITY,
-            &f.factory_state_lock,
-            &f.factory_type,
-        ))
-        .output_data(Bytes::from(after_data.clone()).pack())
-        .output(
-            CellOutput::new_builder()
-                .capacity(retained.vaults[0].value.capacity().unwrap())
-                .lock(f.factory_vault_lock.clone())
-                .build(),
-        )
-        .output_data(Bytes::new().pack());
-    let materialisation = plan.materialisation.as_ref().unwrap();
-    for child in &materialisation.children {
-        let package = &child.recovery;
-        let state_type = Script::from_slice(&package.scripts.state_type).unwrap();
-        let state_lock = Script::from_slice(&package.scripts.state_lock).unwrap();
-        let vault_lock = Script::from_slice(&package.scripts.vault_lock).unwrap();
-        let mut creation = package.state.clone();
-        creation.header.state_number = 0;
-        creation.header.phase = Phase::Active;
-        creation.vault_outpoint_set_root = [0; 32];
-        builder = builder
-            .output(state_cell(
-                child.recovery.state_carrier_capacity,
-                &state_lock,
-                &state_type,
-            ))
-            .output_data(Bytes::from(creation.encode().unwrap().to_vec()).pack());
-        builder = manifest_outputs(
-            builder,
-            &package.manifest,
-            &vault_lock,
-            &f.template.vault_types,
-        );
-    }
-    builder = builder
-        .output(
-            CellOutput::new_builder()
-                .capacity(CELL_CAPACITY)
-                .lock(fee_lock)
-                .build(),
-        )
-        .output_data(Bytes::new().pack())
-        .cell_deps(fee_deps)
-        .witness(Bytes::new());
     let draft = f.template.context.complete_tx(builder.build());
 
     let mut child_materialisation = plan.materialisation.take().unwrap();
@@ -1295,8 +1198,8 @@ fn signed_reduced_phase_transition(
     (sign_fee_input(tx, fee_input_index, &fee_key), frame)
 }
 
-fn activate_retained_factory(
-    f: &mut FactoryFixture,
+fn activate_retained_factory<C: BuildContext>(
+    f: &mut FactoryFixture<C>,
     released: &TransactionView,
     epoch: [u8; 32],
     sequence: u64,
@@ -1358,18 +1261,15 @@ fn activate_retained_factory(
             .build(),
     );
     let tx = sign_fee_input(tx, 1, &fee_key);
-    let cycles = f
-        .template
-        .context
-        .verify_tx(&tx, MAX_CYCLES)
-        .expect("retained Factory reactivation");
-    log_vm_metrics(
-        &f.template.context,
-        "retained Factory activation",
-        &tx,
-        cycles,
-        None,
-    );
+    if let Some(cycles) = f.template.context.verify_candidate(&tx, MAX_CYCLES) {
+        log_vm_metrics(
+            &f.template.context,
+            "retained Factory activation",
+            &tx,
+            cycles,
+            None,
+        );
+    }
     materialise(&mut f.template.context, &tx);
     f.plan.source = retained;
     f.plan.source_outpoints = points;
@@ -2642,7 +2542,10 @@ fn factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_matu
     // settlement path before reactivating the parent's retained Vault.
     f.materialisation = bob_child.clone();
     f.plan = child_materialisation.clone();
-    verify_child_private_exit(&mut f);
+    let (child_activation, child_publication, child_exit) = verify_child_private_exit(&mut f);
+    fixtures.push(("child_activation", child_activation));
+    fixtures.push(("child_exit_publication", child_publication));
+    fixtures.push(("child_recovery", child_exit));
 
     let retained_after_bob = bob_plan.retained.clone();
     assert_eq!(
@@ -2828,5 +2731,135 @@ fn factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_matu
         open2_header.update_number() + 1
     );
     fixtures.push(("successor_opening_fallback", fallback2.clone()));
+    for (label, tx) in &fixtures {
+        let (decoded, fee) = resolved_validation::verify_resolved(tx.data().as_slice(), |point| {
+            f.template.context.get_cell(point)
+        })
+        .unwrap_or_else(|error| panic!("{label}: independent resolved validation: {error}"));
+        assert_eq!(
+            decoded.hash(),
+            tx.hash(),
+            "{label}: packed transaction hash"
+        );
+        eprintln!("Independent resolved validation {label}: fee_shannons={fee}");
+    }
     export_transactions(&fixtures);
+}
+
+// Construct only the sequential positive lifecycle. Fallback/adversarial
+// alternatives remain in the existing VM tests; they cannot be appended to a
+// single live-cell history because they compete for the same source State.
+pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> serde_json::Value {
+    let duration = 20;
+    let (mut f, activated, manifest, points, opening_rights) =
+        bound_fixture_with_context(OfflineContext::new(seed, supplied), duration, true);
+    let (open, epoch) = opened(&mut f, &activated, &manifest, &points, &opening_rights, duration);
+    let open_data = open.outputs_data().get(0).unwrap().raw_data();
+    let open_header = factory::FactoryMultiAssetStateHeader::parse(&open_data).unwrap();
+    let opening_root = as_hash(open_header.opening_rights_root());
+
+    // The later certificate is signed BEFORE publication of the older one.
+    // Only its source-State field is rebased for correction; no new member
+    // signature is obtained after the sequence-one transaction is constructed.
+    let (rights1, root1) = claims([250_000_000_000, 350_000_000_000, 300_000_000_000]);
+    let (rights2, root2) = claims([200_000_000_000, 400_000_000_000, 300_000_000_000]);
+    let mut correction_frame = cert_frame(&f, &open, &manifest, &points, &rights2, duration, 2, epoch, factory::FACTORY_ADJUDICATION_CORRECT);
+    let presigned = factory::FactoryAdjudicationWitness::parse(&correction_frame).unwrap();
+    let digest = presigned.certificate_digest(&open_header, &epoch, 2, f.factory_type.calc_script_hash().as_slice()).unwrap();
+    presigned.verify_certificate_signatures(&digest, open_header.participants_commitment()).unwrap();
+    let old = publish(&mut f, &open, &manifest, &points, &rights1, root1, duration, 1, epoch, factory::FACTORY_ADJUDICATION_PUBLISH);
+    let old_data = old.outputs_data().get(0).unwrap().raw_data();
+    let old_header = factory::FactoryMultiAssetStateHeader::parse(&old_data).unwrap();
+    correction_frame[28..64].copy_from_slice(point(&old, 0).as_slice());
+    let corrected_data = phase_data(&old_data, old_header.update_number() + 1, root2, factory::FACTORY_PHASE_CHALLENGING, epoch, 2, opening_root);
+    let corrected = phase_tx(&mut f, &old, &corrected_data, &correction_frame, 0);
+    materialise(&mut f.template.context, &corrected);
+    let corrected_header = factory::FactoryMultiAssetStateHeader::parse(&corrected_data).unwrap();
+    let mature_data = phase_data(&corrected_data, corrected_header.update_number() + 1, root2, factory::FACTORY_PHASE_RESOLVED, epoch, 2, opening_root);
+    let mature_frame = frame(factory::FACTORY_ADJUDICATION_MATURE, point(&corrected, 0).as_slice(), duration, &manifest, &points, &rights2, false);
+    let mature = phase_tx(&mut f, &corrected, &mature_data, &mature_frame, relative_since(duration));
+    materialise(&mut f.template.context, &mature);
+
+    let alice = reduced_alice_transaction(&mut f, &mature, [200_000_000_000, 400_000_000_000, 300_000_000_000], 200_000_000_000);
+    materialise(&mut f.template.context, &alice);
+    f.plan.source.vaults[0].value.reserve -= 10_000_000_000;
+    f.plan.source.vaults[0].value.business_ckb -= 190_000_000_000;
+    let retained = activate_retained_factory(&mut f, &alice, epoch, 2, opening_root);
+    let (bob, bob_plan, child_quantity) = reduced_bob_child_transaction(&mut f, &retained, [0, 400_000_000_000, 300_000_000_000]);
+    let child_plan = bob_plan.materialisation.as_ref().unwrap().clone();
+    assert_eq!(child_plan.children.len(), 1);
+    assert_eq!(bob_plan.retained.vaults[0].value.capacity().unwrap() + child_plan.children[0].recovery.manifest.vaults[0].value.capacity().unwrap(), f.plan.source.vaults[0].value.capacity().unwrap());
+    f.materialisation = bob.clone();
+    f.plan = child_plan;
+    let (child_activation, child_publication, child_recovery) = verify_child_private_exit(&mut f);
+    f.plan.source = bob_plan.retained.clone();
+    let retained_after_bob = activate_retained_factory(&mut f, &bob, epoch, 2, opening_root);
+    let retained_manifest = f.plan.source.encode().unwrap();
+    let mut retained_points = Vec::new();
+    for p in &f.plan.source_outpoints {
+        retained_points.extend_from_slice(OutPoint::new(p.tx_hash.pack(), p.index).as_slice());
+    }
+    let (remaining_rights, remaining_root) = claims([0, 400_000_000_000 - child_quantity, 300_000_000_000]);
+    let (successor, successor_epoch) = opened(&mut f, &retained_after_bob, &retained_manifest, &retained_points, &remaining_rights, duration);
+    assert_ne!(epoch, successor_epoch);
+    let successor_data = successor.outputs_data().get(0).unwrap().raw_data();
+    let successor_header = factory::FactoryMultiAssetStateHeader::parse(&successor_data).unwrap();
+    assert_eq!(successor_header.state_root(), remaining_root);
+    assert_eq!(successor_header.certificate_sequence(), 0);
+
+    // Each fee expectation is independent of the serialized transaction. The
+    // three zero-fee child transactions are intentionally synthetic VM-only
+    // research paths; a native producer must supply and authenticate fees.
+    let txs = vec![
+        ("root_funding", f.root.clone(), 5_000_000u64),
+        ("activation", activated, 10_000),
+        ("epoch_opening", open, 5_000_000),
+        ("certificate_sequence_1", old, 5_000_000),
+        ("certificate_correction_sequence_2", corrected, 5_000_000),
+        ("maturity", mature, 5_000_000),
+        ("alice_reduced_release", alice, 5_000_000),
+        ("retained_factory_activation", retained, 5_000_000),
+        ("bob_reduced_child", bob, 5_000_000),
+        ("child_activation", child_activation, 0),
+        ("child_exit_publication", child_publication, 0),
+        ("child_recovery", child_recovery, 0),
+        ("retained_factory_activation_after_bob", retained_after_bob, 5_000_000),
+        ("successor_epoch_opening", successor, 5_000_000),
+    ];
+    let context = f.template.context.seed_context();
+    // Reconstruct a NEW verifier from external cells ONLY. Do not transfer the
+    // constructor's archive or use its dependency completer to repair a bundle.
+    let mut vm = Context::default();
+    let mut ledger = resolved_validation::LifecycleCells::default();
+    for entry in &context.cells {
+        let (point, output, data) = entry.decode();
+        match entry.kind.as_str() {
+            "funding" => ledger.insert_funding(point.clone(), output.clone(), data.clone()).unwrap(),
+            "code" => ledger.insert_dependency(point.clone(), output.clone(), data.clone()).unwrap(),
+            _ => panic!("unknown seed kind"),
+        }
+        vm.create_cell_with_out_point(point, output, data);
+    }
+    let mut transactions = Vec::new();
+    for (name, tx, expected_fee) in txs {
+        let bytes = tx.data();
+        let decoded = ledger.apply(bytes.as_slice(), expected_fee).unwrap_or_else(|error| panic!("{name}: serialized live-cell verification failed: {error}"));
+        assert_eq!(decoded.hash(), tx.hash());
+        let cycles = vm.verify_tx(&decoded, 70_000_000).unwrap_or_else(|error| panic!("{name}: independent CKB-VM replay failed: {error:?}"));
+        materialise(&mut vm, &decoded);
+        transactions.push(serde_json::json!({
+            "name": name,
+            "raw_transaction_hash": format!("0x{}", hex::encode(decoded.hash().as_slice())),
+            "packed_transaction_hex": format!("0x{}", hex::encode(bytes.as_slice())),
+            "transaction_bytes": bytes.as_slice().len(),
+            "expected_fee_shannons": expected_fee.to_string(),
+            "vm_cycles": cycles,
+        }));
+    }
+    serde_json::json!({
+        "schema": "morph.wo_morph_08c.offline_lifecycle.v1",
+        "provenance": "Constructed from explicit synthetic seed cells; sequential live-cell and independent CKB-VM replay; not native or broadcastable.",
+        "context": context,
+        "transactions": transactions,
+    })
 }

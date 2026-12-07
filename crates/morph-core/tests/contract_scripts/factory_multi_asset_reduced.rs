@@ -685,8 +685,8 @@ fn reduced_fixture_shape(
         activation,
     }
 }
-pub(super) fn reduced_child_plan(
-    base: &mut FactoryFixture,
+pub(super) fn reduced_child_plan<C: BuildContext>(
+    base: &mut FactoryFixture<C>,
     plan: &FactoryMultiAssetReducedRelease,
 ) -> FactoryMultiAssetMaterialisation {
     let mut materialisation = base.plan.clone();
