@@ -129,7 +129,15 @@ fn build_initial_profile_with_types(
     conditional: bool,
     permissive_types: bool,
 ) -> Fixture {
-    build_initial_profile_with_context(fixture_context(), typed_count, one_sided, plain, maximum_scripts, conditional, permissive_types)
+    build_initial_profile_with_context(
+        fixture_context(),
+        typed_count,
+        one_sided,
+        plain,
+        maximum_scripts,
+        conditional,
+        permissive_types,
+    )
 }
 
 fn build_initial_profile_with_context<C: BuildContext>(
@@ -261,7 +269,7 @@ fn build_initial_profile_with_context<C: BuildContext>(
         state: MultiAssetState {
             header: morph_core::MultiAssetHeader {
                 protocol_version: 1,
-                chain_id: [1; 32],
+                chain_id: context.chain_id(),
                 signature_scheme_id: 1,
                 channel_id: [2; 32],
                 funding_epoch: 0,
@@ -366,7 +374,10 @@ fn build_initial_profile_with_context<C: BuildContext>(
         .set_witnesses(vec![evidence(&package, true).pack()])
         .build();
     if let Some(cycles) = context.verify_candidate(&funding, MAX_CYCLES) {
-        eprintln!("multi-asset funding vaults={count} cycles={cycles} bytes={}", funding.data().as_slice().len());
+        eprintln!(
+            "multi-asset funding vaults={count} cycles={cycles} bytes={}",
+            funding.data().as_slice().len()
+        );
     }
     materialise(&mut context, &funding);
     package.outpoints = (0..count)
@@ -1767,7 +1778,6 @@ mod close;
 
 #[path = "typed_conditional.rs"]
 mod typed_conditional;
-
 
 pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> serde_json::Value {
     factory::produce_wo_morph_08c(seed, supplied)

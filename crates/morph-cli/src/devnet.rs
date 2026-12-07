@@ -47,6 +47,8 @@ use crate::publication::{
     verify_initial_fee_convergence,
 };
 use crate::rpc::CkbRpcClient;
+#[path = "../../../findings/WO-MORPH-08C/resolved_validation.rs"]
+mod wo_morph_08c_resolved_validation;
 #[cfg(feature = "devnet")]
 use crate::watch_alert::append_watchtower_alert;
 use crate::watch_alert::{WatchAlertEvent, WatchAlertSeverity, WatchtowerAlert};
@@ -88,6 +90,8 @@ pub(crate) mod shadow_observer;
 pub(crate) mod shadow_service;
 #[cfg(feature = "devnet")]
 mod typed_conditional_acceptance;
+#[cfg(feature = "devnet")]
+pub mod wo_morph_08c;
 pub const DEFAULT_SPONSOR_MIN_STATE_NUMBER: u64 = 1;
 pub const DEFAULT_SPONSOR_MAX_STATE_NUMBER: u64 = 1 << 20;
 const CONTRACTS: [(&str, &str); 8] = [
@@ -2056,6 +2060,27 @@ pub(crate) fn load_canonical_live_cell(
 ) -> Result<LiveCellDetails> {
     let live = rpc.canonical_live_cell(out_point.clone().into(), true)?;
     live_cell_details(out_point, live)
+}
+
+/// Apply the research lifecycle's relative-block check using only canonical
+/// inclusion heights obtained from the existing CKB RPC client.
+pub(crate) fn verify_native_lifecycle_maturity(
+    rpc: &CkbRpcClient,
+    tx: &ckb_types::core::TransactionView,
+    candidate_height: u64,
+) -> Result<()> {
+    let mut heights = std::collections::HashMap::new();
+    for input in tx.inputs().into_iter() {
+        let point = input.previous_output();
+        let tx_hash = H256::from_slice(point.tx_hash().as_slice()).map_err(anyhow::Error::msg)?;
+        heights.insert(point, rpc.canonical_confirmation_height(tx_hash)?);
+    }
+    wo_morph_08c_resolved_validation::verify_relative_block_maturity(
+        tx,
+        candidate_height,
+        |point| heights.get(point).copied().flatten(),
+    )
+    .map_err(anyhow::Error::msg)
 }
 
 fn live_cell_details(

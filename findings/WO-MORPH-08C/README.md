@@ -1,61 +1,88 @@
-# WO-MORPH-08C offline lifecycle producer
+# WO-MORPH-08C native lifecycle producer
 
-Research-only, fixed three-member native-CKB profile. Do not broadcast these
-transactions. Public test keys and AlwaysSuccess synthetic funding/payout locks
-are intentional test geometry, not production wallet authorization.
+Research-only, fixed three-member native CKB profile. The runner accepts only
+local devnet RPC endpoints. Public research signing keys and AlwaysSuccess
+synthetic channel locks are test geometry, not production wallet authorization.
 
 ## Architecture
 
-The original lifecycle and operation builders are reused with a `BuildContext`
-parameter. Existing tests keep their actual TestTool context. The example uses
-an independent `OfflineContext` for deterministic external cell allocation,
-immutable code identity, direct dependency completion and derived output points.
-It does not read `vm-fixtures.json` or use TestTool to construct transactions.
-TestTool is still linked for the existing public AlwaysSuccess ELF and actual
-CKB-VM verification. The pure constructor's archive is not a live UTXO ledger.
-A second context starts only from the explicit seed cells and replays the 14
-serialized transactions, with a separate consuming ledger, direct code hash
-checks, occupied capacity, independently specified fees and actual VM execution.
-No bundle is emitted before these checks pass.
+The existing lifecycle and operation builders use BuildContext. Existing tests
+keep their TestTool context. OfflineContext derives the required funding and
+deployment inventory, completes immutable direct code dependencies in stable
+order, and constructs every dependent transaction and signature from the
+supplied cell context.
 
-`opening_fallback` competes with sequence-one publication, so the old 16-item
-VM fixture is not one sequential chain. The standalone canonical lifecycle
-contains 14 operations through successor opening. Fallback and other adversarial
-branches remain in the existing contract VM regression tests. The constructor
-reuses the existing bilateral/template scaffolding; those intermediate template
-transactions are not exported or imported into the replay context. The ordered
-seed catalog includes scaffold-only external cells that the final chain may not
-spend. The bounded catalog permits caller-chosen OutPoints but expects the fixed
-scenario's cell contents and locally built code binaries to match exactly.
+The producer builds and independently replays 14 serialized transactions. Its
+seed catalog includes scaffold-only cells used by construction templates.
+Every seed records whether the final lifecycle requires it. Native preparation
+resolves required cells from canonical RPC. Funding cells must match required
+capacity, wallet lock, type and data. Deployment cells must contain the expected
+executable ELF data hash. Their actual CellOutput and data are recorded, and the
+script identity is derived from the actual code data hash.
 
-## Run
+The producer keeps predicted lifecycle outputs in its replay ledger. Native RPC
+observations remain a separate source of confirmed cells and inclusion heights.
+Before each transaction is submitted, the runner rechecks live inputs and
+dependencies and checks relative block maturity against canonical confirmation
+heights. It advances only after the node reports canonical commitment.
 
-Use the same verified local toolchain and eight contract binaries used for the
-existing VM regression. The producer needs the repository's contract build
-artifacts at its existing `contract_bin` path. No admission change is required.
+The old 16-item VM fixture includes opening_fallback, which competes with
+sequence-one publication. The canonical sequential lifecycle contains 14
+operations through successor opening. Fallback and adversarial branches remain
+in existing contract VM regressions.
 
-```sh
-cargo run --locked --offline -p morph-core --example wo-morph-08c-produce -- --seed 1 --context-out target/wo08c-context.json --out target/wo08c-a.json
-cargo run --locked --offline -p morph-core --example wo-morph-08c-produce -- --context target/wo08c-context.json --out target/wo08c-b.json
-python findings/WO-MORPH-08C/qualify_producer.py --out-dir target/wo08c-producer-gate
-```
+## Native execution
 
-The qualification script demands fresh reconstruction, byte identity on a
-second execution, rebuilt raw hashes when explicitly supplied OutPoints change,
-14 VM-qualified transactions with exact fees, and rejection of duplicate seed
-identities. Use `--toolchain` if the local rustup default is unsuitable; preserve
-the previously working GNU LLVM or Linux environment. It requires a fresh
-output directory so old evidence cannot satisfy the gate.
+Run these commands from the repository root in Ubuntu WSL with the local CKB
+devnet running at `127.0.0.1:18114`.
 
-Run the applicable existing contract VM regression after the producer gate
-passes. Do not treat successful compilation or the old 116/116 alone as producer
-qualification. Do not commit until the new producer gate and regressions pass.
+Create a deterministic template context with the existing producer.
 
-## Limits
+    CARGO=/home/timot/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin/cargo RUSTC=/home/timot/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin/rustc make build-contracts
+    cargo +1.95.0-x86_64-unknown-linux-gnu run --locked --offline -p morph-core --example wo-morph-08c-produce -- --seed 1 --context-out target/wo08c-template-context.json --out target/wo08c-template.json
 
-The child activation/publication/recovery transactions retain the original
-zero-fee synthetic VM geometry. Relative `since` encodings are exercised, not
-actual block maturity or chain confirmation. The synthetic context is not a
-native RPC context; the example does not create real funding, resolve live
-network cells, authenticate production wallets, or broadcast. Native admission
-and independent full artifact verification remain separate work orders.
+Copy target/wo08c-template-context.json to
+target/wo08c-native-outpoints.json. Keep its cell order and kind fields. Replace
+outpoint_hex for entries where required_by_lifecycle is true with explicit
+native OutPoints. Scaffold-only entries may keep their template OutPoints.
+Output and data fields in this file are ignored by preparation and replaced
+with canonical RPC results for required entries.
+
+Prepare, verify and generate the exact admission request against the local
+devnet RPC.
+
+    cargo +1.95.0-x86_64-unknown-linux-gnu run --locked --features devnet -p morph-cli -- devnet --devnet-only --rpc-url http://127.0.0.1:18114 wo-morph-08c prepare --template-context target/wo08c-template-context.json --outpoints target/wo08c-native-outpoints.json --context-out target/wo08c-native-context.json --bundle-out target/wo08c-native-bundle.json --repo-root . --toolchain 1.95.0-x86_64-unknown-linux-gnu
+    cargo +1.95.0-x86_64-unknown-linux-gnu run --locked --features devnet -p morph-cli -- devnet --devnet-only --rpc-url http://127.0.0.1:18114 wo-morph-08c verify --bundle target/wo08c-native-bundle.json
+    cargo +1.95.0-x86_64-unknown-linux-gnu run --locked --features devnet -p morph-cli -- devnet --devnet-only --rpc-url http://127.0.0.1:18114 wo-morph-08c admission-request --bundle target/wo08c-native-bundle.json --output target/wo08c-admission-request.json
+
+The request file contains every transaction's input and output capacities,
+fee, transaction hash, required deployment OutPoints, ELF hashes and
+constructed script identities, plus the exact admission policy identity and a
+request SHA-256. The research authorization file must use schema
+morph.wo_morph_08c.research_authorization.v1 and contain
+authorized=true, the exact request_sha256 and policy_identity, a nonempty
+reviewer, and future expires_at_unix. The release owner supplies this reviewed
+file after approving the exact request.
+
+The current local envelope is expired, admits two Factory members, and has a
+capacity cap below this three-member scenario. Execution therefore fails closed
+until the release owner reviews and updates the research admission and approves
+the exact request. After the envelope or contract manifest changes, regenerate
+the admission request and obtain approval for its new request hash and policy
+identity. With an authorized file, sequential execution is:
+
+    cargo +1.95.0-x86_64-unknown-linux-gnu run --locked --features devnet -p morph-cli -- devnet --devnet-only --rpc-url http://127.0.0.1:18114 wo-morph-08c execute --bundle target/wo08c-native-bundle.json --admission target/wo08c-research-authorization.json
+
+## Qualification
+
+The producer qualification script checks deterministic reconstruction,
+rebuilding descendants when explicit OutPoints change, 14 VM-qualified
+transactions with exact fees, required versus scaffold-only seed cells, and
+rejection of duplicate, missing, mismatched funding and mismatched deployment
+cells. Run it with a fresh output directory.
+
+    python findings/WO-MORPH-08C/qualify_producer.py --toolchain 1.95.0-x86_64-unknown-linux-gnu --out-dir target/wo08c-producer-gate
+
+The native runner admission tests cover exact request binding, denied
+authorization, expiration and policy identity mismatch. Preparation,
+verification and request generation do not require broadcast authorization.

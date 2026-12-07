@@ -269,6 +269,25 @@ impl CkbRpcClient {
         )
     }
 
+    /// Return a transaction's inclusion height only while its reported block
+    /// remains the canonical block at that height.
+    pub fn canonical_confirmation_height(&self, tx_hash: H256) -> Result<Option<u64>> {
+        let status = self.transaction(tx_hash)?.tx_status;
+        if status.status != ckb_jsonrpc_types::Status::Committed {
+            return Ok(None);
+        }
+        let (Some(block_hash), Some(block_number)) = (status.block_hash, status.block_number)
+        else {
+            return Ok(None);
+        };
+        let height = block_number.value();
+        if self.block_hash_at(height)? == Some(block_hash) {
+            Ok(Some(height))
+        } else {
+            Ok(None)
+        }
+    }
+
     pub fn estimate_fee_rate(&self) -> Result<u64> {
         let rate: Uint64 = self.call("estimate_fee_rate", json!(["no_priority", true]))?;
         Ok(rate.value())

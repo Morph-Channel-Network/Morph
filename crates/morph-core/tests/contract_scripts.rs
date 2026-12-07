@@ -23,9 +23,10 @@ use std::path::PathBuf;
 mod multi_asset;
 
 #[path = "../../../findings/WO-MORPH-08C/construction_context.rs"]
+#[allow(dead_code)]
 mod construction_context;
-use construction_context::{BuildContext, OfflineContext};
 pub(crate) use construction_context::SeedContext;
+use construction_context::{BuildContext, OfflineContext};
 
 pub(crate) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> serde_json::Value {
     multi_asset::produce_wo_morph_08c(seed, supplied)
@@ -93,11 +94,17 @@ fn test_research_cell(
     }
 }
 
-fn research_cell<C: BuildContext>(context: &mut C, cell: CellOutput, data: Bytes) -> ckb_types::packed::OutPoint {
+fn research_cell<C: BuildContext>(
+    context: &mut C,
+    cell: CellOutput,
+    data: Bytes,
+) -> ckb_types::packed::OutPoint {
     context.funding_cell(cell, data)
 }
 
-fn deploy_always_success<C: BuildContext>(context: &mut C) -> ckb_testtool::ckb_types::packed::Script {
+fn deploy_always_success<C: BuildContext>(
+    context: &mut C,
+) -> ckb_testtool::ckb_types::packed::Script {
     deploy_always_success_with_args(context, Bytes::new())
 }
 

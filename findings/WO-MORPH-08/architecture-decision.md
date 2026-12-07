@@ -1,5 +1,7 @@
 # WO-MORPH-08 ADR addendum — keep adjudication research-only
 
+This addendum records the decision criteria in [issue #65](https://github.com/Morph-Channel-Network/Morph/issues/65) and Arthur's review of partial exits and child materialisation. The offline WO-MORPH-08C producer qualifies transaction reconstruction and VM replay only. It does not change the native qualification status below.
+
 ## Decision
 
 Retain the WO-MORPH-07 three-phase architecture as a research candidate:
@@ -50,6 +52,14 @@ No witness route was silently omitted: MORPHFS UPDATE/ACTIVATE; MORPHFR ReducedR
 Existing MORPHFS rights changes bind N-of-N signatures to an exact transaction and State context. Each change consumes a State and creates an on-chain transaction with an external fee. Off-chain certificates retain N-of-N signing coordination but can avoid a chain transaction for each routine update. Opening, fallback, certificate publication, higher-state correction and maturity still require State-only transactions with independent fees.
 
 No native fee comparison was possible in this checkpoint. Certificate withholding and reorganization therefore remain unresolved operational risks, not measured cost savings. The next comparison must use the same three-member funding, rights and custody shape on one isolated node and count signatures, committed transactions, actual fees, cell bytes and canonical recovery operations.
+
+## Issue #65 and partial custody exits
+
+**Decision: accept the fixed-membership adjudication candidate for continued research, defer production acceptance.** It provides a complete N-of-N rights allocation certificate for unchanged custody, permits an older certificate to be published, and lets a higher certificate replace it during the challenge window without new participant signatures. A participant or watcher retaining the full signed certificate and rights data can initiate settlement after the selected allocation matures. A withheld final certificate, coordinator loss, or reorganization still delays or blocks the intended latest allocation. Members must durably retain every complete signed certificate, the bounded rights data, and their recovery material before treating an update as recoverable.
+
+Arthur's partial-exit concern is addressed by keeping allocation selection separate from custody movement. Alice's ReducedRelease is checked against the selected rights and reduces the canonical Factory rights root and Vault set. It does not create an independently recoverable child. Bob's ReducedChild consumes his remaining selected entitlement and materialises a child alongside retained Factory custody. The parent transition must conserve every asset across the retained and child partitions, bind the child to the consumed parent State and transaction, and keep the child recovery package and delivery evidence available. The produced offline lifecycle exercises Alice's partial release, Bob's child materialisation, private child recovery, retained activation, and a successor epoch in that order.
+
+Partial releases leave a reduced Factory responsible for the remaining members and retained floor. Child materialisation moves the selected portion into independently recoverable custody, but adds child carrier and fee costs and a separate recovery lifecycle. Neither path gives a member an unconditional unilateral payout of the complete selected claim; the Factory authorization and available recovery data remain necessary. The native runner and live chain evidence are not qualified in WO-MORPH-08C, so this behavior remains a VM result rather than a node acceptance claim.
 
 ## Required next evidence before reconsidering
 

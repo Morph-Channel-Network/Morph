@@ -94,7 +94,15 @@ fn build_factory_profile(
     n: u8,
     maximum_scripts: bool,
 ) -> FactoryFixture {
-    build_factory_profile_with_context(fixture_context(), typed, plain, child_count, retain, n, maximum_scripts)
+    build_factory_profile_with_context(
+        fixture_context(),
+        typed,
+        plain,
+        child_count,
+        retain,
+        n,
+        maximum_scripts,
+    )
 }
 
 fn build_factory_profile_with_context<C: BuildContext>(
@@ -106,7 +114,15 @@ fn build_factory_profile_with_context<C: BuildContext>(
     n: u8,
     maximum_scripts: bool,
 ) -> FactoryFixture<C> {
-    let mut template = build_initial_profile_with_context(context, typed, false, plain, maximum_scripts, false, false);
+    let mut template = build_initial_profile_with_context(
+        context,
+        typed,
+        false,
+        plain,
+        maximum_scripts,
+        false,
+        false,
+    );
     if maximum_scripts {
         let mut types = (0..typed)
             .map(|i| {
@@ -141,7 +157,11 @@ fn build_factory_profile_with_context<C: BuildContext>(
             .header
             .settlement_descriptor_commitment = template.package.settlement.commitment().unwrap();
     }
-    let wallet = template.locks[0].clone();
+    let (wallet, wallet_deps) = if template.context.authenticated_fixture_funding() {
+        adjudication::fee_wallet(&mut template.context, &signing_key(8))
+    } else {
+        (template.locks[0].clone(), Vec::new())
+    };
     let count = template.package.manifest.vaults.len();
     let scale = child_count as u64 + u64::from(retain);
     let root_wallet = research_cell(
@@ -192,7 +212,7 @@ fn build_factory_profile_with_context<C: BuildContext>(
         vault.value.amount *= scale as u128;
     }
     let mut header = factory::FactoryMultiAssetHeaderFields {
-        chain_id: [1; 32],
+        chain_id: template.context.chain_id(),
         factory_id: id,
         update_number: 0,
         state_root: [9; 32],
@@ -206,6 +226,7 @@ fn build_factory_profile_with_context<C: BuildContext>(
     };
     let mut root = TransactionBuilder::default()
         .input(first)
+        .cell_deps(wallet_deps.clone())
         .output(state_cell(
             CELL_CAPACITY,
             &factory_state_lock,
@@ -296,6 +317,7 @@ fn build_factory_profile_with_context<C: BuildContext>(
                 .build(),
         );
     }
+    active = active.cell_deps(wallet_deps);
     let active = template.context.complete_tx(
         active
             .witness(fs_witness(
@@ -441,7 +463,7 @@ fn build_factory_profile_with_context<C: BuildContext>(
         signed(package);
     }
     let plan = FactoryMultiAssetMaterialisation {
-        chain_id: [1; 32],
+        chain_id: template.context.chain_id(),
         factory_id: id,
         participants_commitment: members(n),
         old_state: MultiAssetOutPoint {
@@ -723,7 +745,46 @@ fn factory_multi_asset_child_uses_private_exit_after_parent_retirement() {
 fn verify_child_private_exit<C: BuildContext>(
     f: &mut FactoryFixture<C>,
 ) -> (TransactionView, TransactionView, TransactionView) {
-    let _ = f.template.context.verify_candidate(&f.materialisation, 70_000_000);
+    verify_child_private_exit_with_fees(f, false)
+}
+
+fn child_fee<C: BuildContext>(context: &mut C, tx: TransactionView) -> TransactionView {
+    let key = signing_key(8);
+    let (point, lock, deps) = adjudication::create_fee_input(context, &key, 100_000_000_000);
+    let index = tx.inputs().len();
+    let mut all_deps: Vec<_> = tx.cell_deps().into_iter().collect();
+    for dep in deps {
+        if !all_deps
+            .iter()
+            .any(|existing| existing.out_point() == dep.out_point())
+        {
+            all_deps.push(dep);
+        }
+    }
+    let tx = tx
+        .as_advanced_builder()
+        .input(CellInput::new_builder().previous_output(point).build())
+        .output(
+            CellOutput::new_builder()
+                .capacity(99_995_000_000u64)
+                .lock(lock)
+                .build(),
+        )
+        .output_data(Bytes::new().pack())
+        .set_cell_deps(all_deps)
+        .build();
+    let tx = context.complete_tx(tx);
+    adjudication::transaction_bodies::sign_fee_input(tx, index, &key)
+}
+
+fn verify_child_private_exit_with_fees<C: BuildContext>(
+    f: &mut FactoryFixture<C>,
+    funded: bool,
+) -> (TransactionView, TransactionView, TransactionView) {
+    let _ = f
+        .template
+        .context
+        .verify_candidate(&f.materialisation, 70_000_000);
     materialise(&mut f.template.context, &f.materialisation);
     let child = &f.plan.children[0];
     let package = child.recovery.clone();
@@ -753,6 +814,11 @@ fn verify_child_private_exit<C: BuildContext>(
         );
     }
     let activation = f.template.context.complete_tx(builder.build());
+    let activation = if funded {
+        child_fee(&mut f.template.context, activation)
+    } else {
+        activation
+    };
     let _ = f.template.context.verify_candidate(&activation, MAX_CYCLES);
     materialise(&mut f.template.context, &activation);
     let publication = f.template.context.complete_tx(
@@ -767,7 +833,15 @@ fn verify_child_private_exit<C: BuildContext>(
             .witness(evidence(&package, true))
             .build(),
     );
-    let _ = f.template.context.verify_candidate(&publication, MAX_CYCLES);
+    let publication = if funded {
+        child_fee(&mut f.template.context, publication)
+    } else {
+        publication
+    };
+    let _ = f
+        .template
+        .context
+        .verify_candidate(&publication, MAX_CYCLES);
     materialise(&mut f.template.context, &publication);
     f.template.state_type = Script::from_slice(&package.scripts.state_type).unwrap();
     f.template.state_lock = Script::from_slice(&package.scripts.state_lock).unwrap();
@@ -775,6 +849,11 @@ fn verify_child_private_exit<C: BuildContext>(
     f.template.package = package;
     f.template.supersede = publication.clone();
     let exit = finalise(&mut f.template);
+    let exit = if funded {
+        child_fee(&mut f.template.context, exit)
+    } else {
+        exit
+    };
     let _ = f.template.context.verify_candidate(&exit, MAX_CYCLES);
     (activation, publication, exit)
 }
@@ -923,7 +1002,6 @@ mod reduced;
 
 #[path = "factory_multi_asset_adjudication.rs"]
 mod adjudication;
-
 
 pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> serde_json::Value {
     adjudication::produce_wo_morph_08c(seed, supplied)

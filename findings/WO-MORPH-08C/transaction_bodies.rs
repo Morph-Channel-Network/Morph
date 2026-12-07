@@ -222,13 +222,29 @@ pub fn sign_fee_input(
     input_index: usize,
     key: &SigningKey,
 ) -> TransactionView {
+    sign_wallet_group(tx, &[input_index], key)
+}
+
+/// Sign all inputs sharing a standard wallet lock after the raw body and all
+/// dependencies are final. Preserve type witnesses on the first group input.
+pub fn sign_wallet_group(
+    tx: TransactionView,
+    indices: &[usize],
+    key: &SigningKey,
+) -> TransactionView {
     let input_count = tx.inputs().len();
-    assert!(input_index < input_count);
+    assert!(!indices.is_empty());
+    assert!(indices.iter().all(|i| *i < input_count));
+    assert!(indices.windows(2).all(|pair| pair[0] < pair[1]));
+    let input_index = indices[0];
     let mut witnesses: Vec<_> = tx.witnesses().into_iter().collect();
     while witnesses.len() < input_count {
         witnesses.push(WitnessArgs::default().as_bytes().pack());
     }
-    let blank = WitnessArgs::default()
+    let original = WitnessArgs::from_slice(&witnesses[input_index].raw_data())
+        .expect("wallet witness must be valid WitnessArgs");
+    let blank = original
+        .clone()
         .as_builder()
         .lock(Some(Bytes::from(vec![0; 65])).pack())
         .build();
@@ -239,6 +255,11 @@ pub fn sign_fee_input(
     let mut preimage = unsigned.hash().as_slice().to_vec();
     preimage.extend_from_slice(&(first.len() as u64).to_le_bytes());
     preimage.extend_from_slice(&first);
+    for index in indices.iter().skip(1) {
+        let bytes = unsigned.witnesses().get(*index).unwrap().raw_data();
+        preimage.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+        preimage.extend_from_slice(&bytes);
+    }
     for witness in unsigned.witnesses().into_iter().skip(input_count) {
         let bytes = witness.raw_data();
         preimage.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
@@ -257,7 +278,7 @@ pub fn sign_fee_input(
     let mut signature_bytes = [0; 65];
     signature_bytes[..64].copy_from_slice(signature.to_bytes().as_ref());
     signature_bytes[64] = recovery_id.to_byte();
-    let witness = WitnessArgs::default()
+    let witness = original
         .as_builder()
         .lock(Some(Bytes::copy_from_slice(&signature_bytes)).pack())
         .build();

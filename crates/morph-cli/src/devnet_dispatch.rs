@@ -76,6 +76,9 @@ pub(super) fn run_devnet(rpc_url: &str, command: DevnetCommand) -> Result<()> {
                 serde_json::to_string_pretty(&devnet::factory_operator::run(&rpc, command)?)?
             );
         }
+        DevnetCommand::WoMorph08c { command } => {
+            devnet::wo_morph_08c::run(&rpc, command)?;
+        }
         DevnetCommand::MultiAssetWatch {
             contracts_dir,
             fee_authorization,

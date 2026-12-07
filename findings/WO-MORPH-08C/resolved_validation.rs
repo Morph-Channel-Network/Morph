@@ -8,6 +8,56 @@ use ckb_types::{
 };
 use std::collections::{HashMap, HashSet};
 
+/// Check the bounded profile's relative-block `since` against the inclusion
+/// height of each consumed cell. Heights must come from an authenticated chain
+/// view; script execution alone cannot establish maturity.
+pub fn verify_relative_block_maturity<F>(
+    tx: &TransactionView,
+    candidate_height: u64,
+    mut confirmed_height: F,
+) -> Result<(), String>
+where
+    F: FnMut(&OutPoint) -> Option<u64>,
+{
+    const RELATIVE: u64 = 1 << 63;
+    const VALUE_MASK: u64 = 0x00ff_ffff_ffff_ffff;
+    for input in tx.inputs().into_iter() {
+        let since: u64 = input.since().unpack();
+        if since == 0 {
+            continue;
+        }
+        if since & !VALUE_MASK != RELATIVE {
+            return Err("unsupported since: expected relative block number".into());
+        }
+        let origin = confirmed_height(&input.previous_output())
+            .ok_or("missing input confirmation height")?;
+        let required = origin
+            .checked_add(since & VALUE_MASK)
+            .ok_or("relative maturity height overflow")?;
+        if candidate_height < required {
+            return Err("input has not reached relative block maturity".into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod maturity_tests {
+    use super::*;
+    use ckb_types::{core::TransactionBuilder, packed::CellInput};
+
+    #[test]
+    fn relative_blocks_require_authenticated_origin_and_maturity() {
+        let point = OutPoint::new([7u8; 32].pack(), 0);
+        let input = CellInput::new(point, (1u64 << 63) | 20);
+        let tx = TransactionBuilder::default().input(input).build();
+        assert!(verify_relative_block_maturity(&tx, 119, |_| Some(100)).is_err());
+        assert!(verify_relative_block_maturity(&tx, 120, |_| Some(100)).is_ok());
+        assert!(verify_relative_block_maturity(&tx, 120, |_| None).is_err());
+        assert!(verify_relative_block_maturity(&tx, u64::MAX, |_| Some(u64::MAX)).is_err());
+    }
+}
+
 /// Synthetic live cells plus the outputs of previously accepted transactions.
 /// Applying a transaction consumes its inputs, preventing accidental reuse and
 /// ensuring that all generated descendants refer to actual transaction hashes.
@@ -67,13 +117,20 @@ impl LifecycleCells {
         let mut executed_scripts = Vec::new();
         for input in tx.inputs().into_iter() {
             let point = input.previous_output();
-            let (output, _) = self.live.get(&point).ok_or("input is not a live funding or lifecycle cell")?;
+            let (output, _) = self
+                .live
+                .get(&point)
+                .ok_or("input is not a live funding or lifecycle cell")?;
             input_points.insert(point);
             executed_scripts.push(output.lock());
-            if let Some(ty) = output.type_().to_opt() { executed_scripts.push(ty); }
+            if let Some(ty) = output.type_().to_opt() {
+                executed_scripts.push(ty);
+            }
         }
         for output in tx.outputs().into_iter() {
-            if let Some(ty) = output.type_().to_opt() { executed_scripts.push(ty); }
+            if let Some(ty) = output.type_().to_opt() {
+                executed_scripts.push(ty);
+            }
         }
         // This synthetic profile has direct immutable-code dependencies only.
         // Live Vault deps are legitimate, but never count as executable code.
@@ -81,7 +138,10 @@ impl LifecycleCells {
         let mut code_hashes = HashSet::new();
         for dep in tx.cell_deps().into_iter() {
             let point = dep.out_point();
-            if dep.dep_type().as_slice()[0] != 0 || !dep_points.insert(point.clone()) || input_points.contains(&point) {
+            if dep.dep_type().as_slice()[0] != 0
+                || !dep_points.insert(point.clone())
+                || input_points.contains(&point)
+            {
                 return Err("unsupported, duplicate, or consumed dependency".into());
             }
             if let Some((_, data)) = self.dependencies.get(&point) {
@@ -91,8 +151,12 @@ impl LifecycleCells {
             }
         }
         for script in executed_scripts {
-            if !matches!(script.hash_type().as_slice()[0], 0 | 2) || !code_hashes.contains(&script.code_hash()) {
-                return Err("executed script does not match an explicit immutable code dependency".into());
+            if !matches!(script.hash_type().as_slice()[0], 0 | 2)
+                || !code_hashes.contains(&script.code_hash())
+            {
+                return Err(
+                    "executed script does not match an explicit immutable code dependency".into(),
+                );
             }
         }
         let mut created = Vec::new();
@@ -112,7 +176,8 @@ impl LifecycleCells {
         for input in tx.inputs().into_iter() {
             self.live.remove(&input.previous_output());
         }
-        self.known.extend(created.iter().map(|(point, _)| point.clone()));
+        self.known
+            .extend(created.iter().map(|(point, _)| point.clone()));
         self.live.extend(created);
         Ok(tx)
     }
@@ -120,8 +185,13 @@ impl LifecycleCells {
 
 fn check_occupied(output: &CellOutput, data: &Bytes) -> Result<(), String> {
     let capacity: u64 = output.capacity().unpack();
-    let occupied = output.occupied_capacity(Capacity::bytes(data.len()).map_err(|e| format!("{e}"))?).map_err(|e| format!("{e}"))?.as_u64();
-    if capacity < occupied { return Err("cell below occupied capacity".into()); }
+    let occupied = output
+        .occupied_capacity(Capacity::bytes(data.len()).map_err(|e| format!("{e}"))?)
+        .map_err(|e| format!("{e}"))?
+        .as_u64();
+    if capacity < occupied {
+        return Err("cell below occupied capacity".into());
+    }
     Ok(())
 }
 

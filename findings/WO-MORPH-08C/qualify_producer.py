@@ -14,7 +14,7 @@ NAMES = [
     "successor_epoch_opening",
 ]
 FEES = [5_000_000, 10_000, 5_000_000, 5_000_000, 5_000_000, 5_000_000,
-        5_000_000, 5_000_000, 5_000_000, 0, 0, 0, 5_000_000, 5_000_000]
+        5_000_000, 5_000_000, 5_000_000, 5_000_000, 5_000_000, 5_000_000, 5_000_000, 5_000_000]
 
 
 def main():
@@ -27,9 +27,8 @@ def main():
     root = Path(__file__).resolve().parents[2]
     out = args.out_dir.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    cargo = [args.cargo]
-    if args.toolchain:
-        cargo.append("+" + args.toolchain)
+    cargo = (["rustup", "run", args.toolchain, "cargo"]
+             if args.toolchain else [args.cargo])
     command = cargo + ["run", "--locked", "--offline", "-p", "morph-core",
                        "--example", "wo-morph-08c-produce", "--"]
 
@@ -42,6 +41,12 @@ def main():
         result = json.loads(path.read_bytes())
         assert result["schema"] == "morph.wo_morph_08c.offline_lifecycle.v1"
         txs = result["transactions"]
+        seed_cells = result["context"]["cells"]
+        required = {index for index, cell in enumerate(seed_cells)
+                    if cell.get("required_by_lifecycle", False)}
+        assert required == set(result["required_seed_ordinals"])
+        assert required, "no external cells are required by the final lifecycle"
+        assert len(required) < len(seed_cells), "template-only cells were not distinguished"
         assert [t["name"] for t in txs] == NAMES
         assert [int(t["expected_fee_shannons"]) for t in txs] == FEES
         assert len({t["raw_transaction_hash"] for t in txs}) == len(NAMES)
@@ -70,14 +75,40 @@ def main():
     assert rebuilt["context"] == spec, "producer ignored the explicit context"
     assert all(x["raw_transaction_hash"] != y["raw_transaction_hash"]
                for x, y in zip(first["transactions"], rebuilt["transactions"])), "stale descendant hash"
-    # Reject ambiguous seed-cell identities rather than quietly resolving them.
-    spec["cells"][1]["outpoint_hex"] = spec["cells"][0]["outpoint_hex"]
-    bad = out / "duplicate-context.json"
-    bad.write_text(json.dumps(spec), encoding="utf-8")
-    rejected = out / "must-not-exist.json"
-    run("--context", bad, "--out", rejected, succeeds=False)
-    assert not rejected.exists(), "failed construction emitted a bundle"
-    print("PASS: 14 transactions, independent reconstruction, explicit context rebinding, duplicate seed rejection")
+    # Native-context negative cases exercise funding field and executable ELF
+    # identity checks before a bundle can be written.
+    native = json.loads(context.read_bytes())
+    native["genesis_hash"] = [1] * 32
+    negative_specs = {}
+    duplicate = json.loads(json.dumps(native))
+    duplicate["cells"][1]["outpoint_hex"] = duplicate["cells"][0]["outpoint_hex"]
+    negative_specs["duplicate"] = duplicate
+    missing = json.loads(json.dumps(native))
+    missing["cells"].pop()
+    negative_specs["missing"] = missing
+    funding = json.loads(json.dumps(native))
+    funding_entry = next(
+        cell for cell in funding["cells"]
+        if cell["kind"] == "funding" and cell.get("required_by_lifecycle", False)
+    )
+    changed_output = bytearray.fromhex(funding_entry["output_hex"])
+    changed_output[16] ^= 1
+    funding_entry["output_hex"] = changed_output.hex()
+    negative_specs["funding-mismatch"] = funding
+    code = json.loads(json.dumps(native))
+    code_entry = next(
+        cell for cell in code["cells"]
+        if cell["kind"] == "code" and cell["data_hex"].startswith("7f454c46")
+    )
+    code_entry["data_hex"] = ("7f454c46" + "00" * ((len(code_entry["data_hex"]) - 8) // 2))
+    negative_specs["deployment-mismatch"] = code
+    for name, bad_spec in negative_specs.items():
+        bad = out / f"{name}-context.json"
+        bad.write_text(json.dumps(bad_spec), encoding="utf-8")
+        rejected = out / f"{name}-must-not-exist.json"
+        run("--context", bad, "--out", rejected, succeeds=False)
+        assert not rejected.exists(), f"{name} context emitted a bundle"
+    print("PASS: 14 transactions, deterministic reconstruction, rebinding, and native-context rejection cases")
     print("bundle SHA-256:", hashlib.sha256(a.read_bytes()).hexdigest())
 
 

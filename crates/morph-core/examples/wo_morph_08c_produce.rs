@@ -16,26 +16,38 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     while let Some(flag) = args.next() {
         let value = args.next().ok_or("missing value after option")?;
         match flag.to_str() {
-            Some("--seed") => seed = Some(value.to_str().ok_or("seed is not UTF-8")?.parse::<u64>()?),
+            Some("--seed") => {
+                seed = Some(value.to_str().ok_or("seed is not UTF-8")?.parse::<u64>()?)
+            }
             Some("--context") => context_path = Some(value.into()),
             Some("--out") => output = Some(value.into()),
             Some("--context-out") => context_output = Some(value.into()),
             _ => return Err(format!("unknown argument {flag:?}").into()),
         }
     }
-    if seed.is_some() && context_path.is_some() { return Err("choose --seed OR --context".into()); }
+    if seed.is_some() && context_path.is_some() {
+        return Err("choose --seed OR --context".into());
+    }
     let output = output.ok_or("--out is required")?;
     let supplied = if let Some(path) = context_path {
         let input: serde_json::Value = serde_json::from_slice(&fs::read(path)?)?;
-        Some(serde_json::from_value::<contract_scripts::SeedContext>(input.get("context").cloned().unwrap_or(input))?)
-    } else { None };
+        Some(serde_json::from_value::<contract_scripts::SeedContext>(
+            input.get("context").cloned().unwrap_or(input),
+        )?)
+    } else {
+        None
+    };
     // Nothing is written until fresh construction and all replay checks pass.
     let bundle = contract_scripts::produce_wo_morph_08c(seed.unwrap_or(1), supplied);
     if let Some(path) = context_output {
         fs::write(path, serde_json::to_vec_pretty(&bundle["context"])?)?;
     }
     fs::write(&output, serde_json::to_vec_pretty(&bundle)?)?;
-    eprintln!("constructed and replayed {} transactions: {}", bundle["transactions"].as_array().unwrap().len(), output.display());
+    eprintln!(
+        "constructed and replayed {} transactions: {}",
+        bundle["transactions"].as_array().unwrap().len(),
+        output.display()
+    );
     Ok(())
 }
 fn main() {

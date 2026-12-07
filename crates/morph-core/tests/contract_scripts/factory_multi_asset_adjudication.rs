@@ -1,7 +1,8 @@
 #[path = "../../../../findings/WO-MORPH-08C/resolved_validation.rs"]
+#[allow(dead_code)]
 mod resolved_validation;
 #[path = "../../../../findings/WO-MORPH-08C/transaction_bodies.rs"]
-mod transaction_bodies;
+pub(super) mod transaction_bodies;
 use super::*;
 use ckb_testtool::ckb_types::core::{Capacity, ScriptHashType};
 use morph_core::types::{FactoryRight, FactoryRightId, FactoryRightKind};
@@ -129,7 +130,10 @@ fn tx_with_frame(tx: &TransactionView, raw: &[u8]) -> TransactionView {
     tx.as_advanced_builder().set_witnesses(witnesses).build()
 }
 
-fn fee_wallet<C: BuildContext>(context: &mut C, key: &SigningKey) -> (Script, Vec<CellDep>) {
+pub(super) fn fee_wallet<C: BuildContext>(
+    context: &mut C,
+    key: &SigningKey,
+) -> (Script, Vec<CellDep>) {
     let lock_code = context.deploy_cell(Bytes::from(
         &include_bytes!(
             "../../../../vendor/ckb-system-scripts-0.5.4/specs/cells/secp256k1_blake160_sighash_all"
@@ -157,7 +161,7 @@ fn fee_wallet<C: BuildContext>(context: &mut C, key: &SigningKey) -> (Script, Ve
     (lock, deps)
 }
 
-fn create_fee_input<C: BuildContext>(
+pub(super) fn create_fee_input<C: BuildContext>(
     context: &mut C,
     key: &SigningKey,
     capacity: u64,
@@ -338,7 +342,13 @@ fn bound_fixture_with_context<C: BuildContext>(
     context: C,
     duration: u64,
     retain: bool,
-) -> (FactoryFixture<C>, TransactionView, Vec<u8>, Vec<u8>, Vec<u8>) {
+) -> (
+    FactoryFixture<C>,
+    TransactionView,
+    Vec<u8>,
+    Vec<u8>,
+    Vec<u8>,
+) {
     let mut f = build_factory_profile_with_context(context, 0, true, 1, retain, 3, false);
     let mut source = f.plan.source.clone();
     source.vaults[0].value.business_ckb = 900_000_000_000;
@@ -359,11 +369,19 @@ fn bound_fixture_with_context<C: BuildContext>(
         .as_builder()
         .capacity(source.vaults[0].value.capacity().unwrap())
         .build();
+    let authenticated = f.template.context.authenticated_fixture_funding();
+    let root_wallet = f
+        .template
+        .context
+        .get_cell(&f.root.inputs().get(0).unwrap().previous_output())
+        .unwrap()
+        .0
+        .lock();
     let funding = research_cell(
         &mut f.template.context,
         CellOutput::new_builder()
             .capacity(1_000_000_000_000)
-            .lock(f.template.locks[0].clone())
+            .lock(root_wallet.clone())
             .build(),
         Bytes::new(),
     );
@@ -397,7 +415,7 @@ fn bound_fixture_with_context<C: BuildContext>(
     root_outputs.push(
         CellOutput::new_builder()
             .capacity(change)
-            .lock(f.template.locks[0].clone())
+            .lock(root_wallet)
             .build(),
     );
     data.push(Bytes::new().pack());
@@ -424,6 +442,12 @@ fn bound_fixture_with_context<C: BuildContext>(
             .pack(),
         ])
         .build();
+    let root_tx = if authenticated {
+        let last = root_tx.inputs().len() - 1;
+        transaction_bodies::sign_wallet_group(root_tx, &[0, last], &signing_key(8))
+    } else {
+        root_tx
+    };
     if let Some(root_cycles) = f.template.context.verify_candidate(&root_tx, MAX_CYCLES) {
         log_vm_metrics(
             &f.template.context,
@@ -475,6 +499,11 @@ fn bound_fixture_with_context<C: BuildContext>(
             .pack(),
         ])
         .build();
+    let activated = if authenticated {
+        sign_fee_input(activated, 1, &signing_key(8))
+    } else {
+        activated
+    };
     if let Some(activation_cycles) = f.template.context.verify_candidate(&activated, MAX_CYCLES) {
         log_vm_metrics(
             &f.template.context,
@@ -2753,7 +2782,14 @@ pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> 
     let duration = 20;
     let (mut f, activated, manifest, points, opening_rights) =
         bound_fixture_with_context(OfflineContext::new(seed, supplied), duration, true);
-    let (open, epoch) = opened(&mut f, &activated, &manifest, &points, &opening_rights, duration);
+    let (open, epoch) = opened(
+        &mut f,
+        &activated,
+        &manifest,
+        &points,
+        &opening_rights,
+        duration,
+    );
     let open_data = open.outputs_data().get(0).unwrap().raw_data();
     let open_header = factory::FactoryMultiAssetStateHeader::parse(&open_data).unwrap();
     let opening_root = as_hash(open_header.opening_rights_root());
@@ -2763,35 +2799,109 @@ pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> 
     // signature is obtained after the sequence-one transaction is constructed.
     let (rights1, root1) = claims([250_000_000_000, 350_000_000_000, 300_000_000_000]);
     let (rights2, root2) = claims([200_000_000_000, 400_000_000_000, 300_000_000_000]);
-    let mut correction_frame = cert_frame(&f, &open, &manifest, &points, &rights2, duration, 2, epoch, factory::FACTORY_ADJUDICATION_CORRECT);
+    let mut correction_frame = cert_frame(
+        &f,
+        &open,
+        &manifest,
+        &points,
+        &rights2,
+        duration,
+        2,
+        epoch,
+        factory::FACTORY_ADJUDICATION_CORRECT,
+    );
     let presigned = factory::FactoryAdjudicationWitness::parse(&correction_frame).unwrap();
-    let digest = presigned.certificate_digest(&open_header, &epoch, 2, f.factory_type.calc_script_hash().as_slice()).unwrap();
-    presigned.verify_certificate_signatures(&digest, open_header.participants_commitment()).unwrap();
-    let old = publish(&mut f, &open, &manifest, &points, &rights1, root1, duration, 1, epoch, factory::FACTORY_ADJUDICATION_PUBLISH);
+    let digest = presigned
+        .certificate_digest(
+            &open_header,
+            &epoch,
+            2,
+            f.factory_type.calc_script_hash().as_slice(),
+        )
+        .unwrap();
+    presigned
+        .verify_certificate_signatures(&digest, open_header.participants_commitment())
+        .unwrap();
+    let old = publish(
+        &mut f,
+        &open,
+        &manifest,
+        &points,
+        &rights1,
+        root1,
+        duration,
+        1,
+        epoch,
+        factory::FACTORY_ADJUDICATION_PUBLISH,
+    );
     let old_data = old.outputs_data().get(0).unwrap().raw_data();
     let old_header = factory::FactoryMultiAssetStateHeader::parse(&old_data).unwrap();
     correction_frame[28..64].copy_from_slice(point(&old, 0).as_slice());
-    let corrected_data = phase_data(&old_data, old_header.update_number() + 1, root2, factory::FACTORY_PHASE_CHALLENGING, epoch, 2, opening_root);
+    let corrected_data = phase_data(
+        &old_data,
+        old_header.update_number() + 1,
+        root2,
+        factory::FACTORY_PHASE_CHALLENGING,
+        epoch,
+        2,
+        opening_root,
+    );
     let corrected = phase_tx(&mut f, &old, &corrected_data, &correction_frame, 0);
     materialise(&mut f.template.context, &corrected);
     let corrected_header = factory::FactoryMultiAssetStateHeader::parse(&corrected_data).unwrap();
-    let mature_data = phase_data(&corrected_data, corrected_header.update_number() + 1, root2, factory::FACTORY_PHASE_RESOLVED, epoch, 2, opening_root);
-    let mature_frame = frame(factory::FACTORY_ADJUDICATION_MATURE, point(&corrected, 0).as_slice(), duration, &manifest, &points, &rights2, false);
-    let mature = phase_tx(&mut f, &corrected, &mature_data, &mature_frame, relative_since(duration));
+    let mature_data = phase_data(
+        &corrected_data,
+        corrected_header.update_number() + 1,
+        root2,
+        factory::FACTORY_PHASE_RESOLVED,
+        epoch,
+        2,
+        opening_root,
+    );
+    let mature_frame = frame(
+        factory::FACTORY_ADJUDICATION_MATURE,
+        point(&corrected, 0).as_slice(),
+        duration,
+        &manifest,
+        &points,
+        &rights2,
+        false,
+    );
+    let mature = phase_tx(
+        &mut f,
+        &corrected,
+        &mature_data,
+        &mature_frame,
+        relative_since(duration),
+    );
     materialise(&mut f.template.context, &mature);
 
-    let alice = reduced_alice_transaction(&mut f, &mature, [200_000_000_000, 400_000_000_000, 300_000_000_000], 200_000_000_000);
+    let alice = reduced_alice_transaction(
+        &mut f,
+        &mature,
+        [200_000_000_000, 400_000_000_000, 300_000_000_000],
+        200_000_000_000,
+    );
     materialise(&mut f.template.context, &alice);
     f.plan.source.vaults[0].value.reserve -= 10_000_000_000;
     f.plan.source.vaults[0].value.business_ckb -= 190_000_000_000;
     let retained = activate_retained_factory(&mut f, &alice, epoch, 2, opening_root);
-    let (bob, bob_plan, child_quantity) = reduced_bob_child_transaction(&mut f, &retained, [0, 400_000_000_000, 300_000_000_000]);
+    let (bob, bob_plan, child_quantity) =
+        reduced_bob_child_transaction(&mut f, &retained, [0, 400_000_000_000, 300_000_000_000]);
     let child_plan = bob_plan.materialisation.as_ref().unwrap().clone();
     assert_eq!(child_plan.children.len(), 1);
-    assert_eq!(bob_plan.retained.vaults[0].value.capacity().unwrap() + child_plan.children[0].recovery.manifest.vaults[0].value.capacity().unwrap(), f.plan.source.vaults[0].value.capacity().unwrap());
+    assert_eq!(
+        bob_plan.retained.vaults[0].value.capacity().unwrap()
+            + child_plan.children[0].recovery.manifest.vaults[0]
+                .value
+                .capacity()
+                .unwrap(),
+        f.plan.source.vaults[0].value.capacity().unwrap()
+    );
     f.materialisation = bob.clone();
     f.plan = child_plan;
-    let (child_activation, child_publication, child_recovery) = verify_child_private_exit(&mut f);
+    let (child_activation, child_publication, child_recovery) =
+        verify_child_private_exit_with_fees(&mut f, true);
     f.plan.source = bob_plan.retained.clone();
     let retained_after_bob = activate_retained_factory(&mut f, &bob, epoch, 2, opening_root);
     let retained_manifest = f.plan.source.encode().unwrap();
@@ -2799,17 +2909,23 @@ pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> 
     for p in &f.plan.source_outpoints {
         retained_points.extend_from_slice(OutPoint::new(p.tx_hash.pack(), p.index).as_slice());
     }
-    let (remaining_rights, remaining_root) = claims([0, 400_000_000_000 - child_quantity, 300_000_000_000]);
-    let (successor, successor_epoch) = opened(&mut f, &retained_after_bob, &retained_manifest, &retained_points, &remaining_rights, duration);
+    let (remaining_rights, remaining_root) =
+        claims([0, 400_000_000_000 - child_quantity, 300_000_000_000]);
+    let (successor, successor_epoch) = opened(
+        &mut f,
+        &retained_after_bob,
+        &retained_manifest,
+        &retained_points,
+        &remaining_rights,
+        duration,
+    );
     assert_ne!(epoch, successor_epoch);
     let successor_data = successor.outputs_data().get(0).unwrap().raw_data();
     let successor_header = factory::FactoryMultiAssetStateHeader::parse(&successor_data).unwrap();
     assert_eq!(successor_header.state_root(), remaining_root);
     assert_eq!(successor_header.certificate_sequence(), 0);
 
-    // Each fee expectation is independent of the serialized transaction. The
-    // three zero-fee child transactions are intentionally synthetic VM-only
-    // research paths; a native producer must supply and authenticate fees.
+    // Each fee expectation is independent of the serialized transaction.
     let txs = vec![
         ("root_funding", f.root.clone(), 5_000_000u64),
         ("activation", activated, 10_000),
@@ -2820,13 +2936,39 @@ pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> 
         ("alice_reduced_release", alice, 5_000_000),
         ("retained_factory_activation", retained, 5_000_000),
         ("bob_reduced_child", bob, 5_000_000),
-        ("child_activation", child_activation, 0),
-        ("child_exit_publication", child_publication, 0),
-        ("child_recovery", child_recovery, 0),
-        ("retained_factory_activation_after_bob", retained_after_bob, 5_000_000),
+        ("child_activation", child_activation, 5_000_000),
+        ("child_exit_publication", child_publication, 5_000_000),
+        ("child_recovery", child_recovery, 5_000_000),
+        (
+            "retained_factory_activation_after_bob",
+            retained_after_bob,
+            5_000_000,
+        ),
         ("successor_epoch_opening", successor, 5_000_000),
     ];
-    let context = f.template.context.seed_context();
+    let mut context = f.template.context.seed_context();
+    let required_points: std::collections::HashSet<_> = txs
+        .iter()
+        .flat_map(|(_, tx, _)| {
+            tx.inputs()
+                .into_iter()
+                .map(|input| input.previous_output())
+                .chain(tx.cell_deps().into_iter().map(|dep| dep.out_point()))
+        })
+        .collect();
+    let required_seed_ordinals: Vec<_> = context
+        .cells
+        .iter()
+        .enumerate()
+        .filter_map(|(ordinal, entry)| {
+            required_points
+                .contains(&entry.decode().0)
+                .then_some(ordinal)
+        })
+        .collect();
+    for ordinal in &required_seed_ordinals {
+        context.cells[*ordinal].required_by_lifecycle = true;
+    }
     // Reconstruct a NEW verifier from external cells ONLY. Do not transfer the
     // constructor's archive or use its dependency completer to repair a bundle.
     let mut vm = Context::default();
@@ -2834,8 +2976,12 @@ pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> 
     for entry in &context.cells {
         let (point, output, data) = entry.decode();
         match entry.kind.as_str() {
-            "funding" => ledger.insert_funding(point.clone(), output.clone(), data.clone()).unwrap(),
-            "code" => ledger.insert_dependency(point.clone(), output.clone(), data.clone()).unwrap(),
+            "funding" => ledger
+                .insert_funding(point.clone(), output.clone(), data.clone())
+                .unwrap(),
+            "code" => ledger
+                .insert_dependency(point.clone(), output.clone(), data.clone())
+                .unwrap(),
             _ => panic!("unknown seed kind"),
         }
         vm.create_cell_with_out_point(point, output, data);
@@ -2843,9 +2989,15 @@ pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> 
     let mut transactions = Vec::new();
     for (name, tx, expected_fee) in txs {
         let bytes = tx.data();
-        let decoded = ledger.apply(bytes.as_slice(), expected_fee).unwrap_or_else(|error| panic!("{name}: serialized live-cell verification failed: {error}"));
+        let decoded = ledger
+            .apply(bytes.as_slice(), expected_fee)
+            .unwrap_or_else(|error| {
+                panic!("{name}: serialized live-cell verification failed: {error}")
+            });
         assert_eq!(decoded.hash(), tx.hash());
-        let cycles = vm.verify_tx(&decoded, 70_000_000).unwrap_or_else(|error| panic!("{name}: independent CKB-VM replay failed: {error:?}"));
+        let cycles = vm
+            .verify_tx(&decoded, 70_000_000)
+            .unwrap_or_else(|error| panic!("{name}: independent CKB-VM replay failed: {error:?}"));
         materialise(&mut vm, &decoded);
         transactions.push(serde_json::json!({
             "name": name,
@@ -2860,6 +3012,7 @@ pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> 
         "schema": "morph.wo_morph_08c.offline_lifecycle.v1",
         "provenance": "Constructed from explicit synthetic seed cells; sequential live-cell and independent CKB-VM replay; not native or broadcastable.",
         "context": context,
+        "required_seed_ordinals": required_seed_ordinals,
         "transactions": transactions,
     })
 }
