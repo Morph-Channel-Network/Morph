@@ -910,3 +910,6 @@ fn factory_multi_asset_root_approval_cannot_reprice_the_transaction() {
 
 #[path = "factory_multi_asset_reduced.rs"]
 mod reduced;
+
+#[path = "factory_multi_asset_adjudication.rs"]
+mod adjudication;

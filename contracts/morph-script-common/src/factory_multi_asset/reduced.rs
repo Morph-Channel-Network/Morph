@@ -18,6 +18,7 @@ pub const FACTORY_REDUCED_RELEASE_DOMAIN: &[u8] = b"CKB_MORPH_FACTORY_REDUCED_RE
 pub const FACTORY_REDUCED_RELEASE_LOCALITY_DOMAIN: &[u8] =
     b"CKB_MORPH_FACTORY_REDUCED_RELEASE_LOCALITY_V1";
 pub const FACTORY_REDUCED_RELEASE_PREFIX_LEN: usize = 788;
+pub const FACTORY_REDUCED_PHASE_CONTEXT_LEN: usize = 146;
 pub const FACTORY_REDUCED_RELEASE_MAX_RIGHTS: usize = 9;
 pub const FACTORY_TRANSITION_MAX_RIGHTS: usize = 10;
 pub const FACTORY_REDUCED_RELEASE_MAX_LEN: usize = FACTORY_REDUCED_RELEASE_PREFIX_LEN
@@ -33,7 +34,8 @@ pub const FACTORY_REDUCED_RELEASE_MAX_LEN: usize = FACTORY_REDUCED_RELEASE_PREFI
     + 16 * (2 + 512)
     + 16
     + 8 * (2 + 512 + 69)
-    + FACTORY_TRANSITION_MAX_RIGHTS * (crate::FACTORY_RIGHT_LEN + 16 + 2 * (2 + 64 * 34));
+    + FACTORY_TRANSITION_MAX_RIGHTS * (crate::FACTORY_RIGHT_LEN + 16 + 2 * (2 + 64 * 34))
+    + FACTORY_REDUCED_PHASE_CONTEXT_LEN;
 
 /// Explicit current operations; every variant signs its tag and exact body.
 #[repr(u16)]
@@ -154,13 +156,14 @@ pub struct FactoryReducedReleaseWitness<'a> {
     child_intent: Option<FactoryMaterialisationIntent<'a>>,
     child_keys: &'a [u8],
     locality_end: usize,
+    phase_context: Option<&'a [u8]>,
 }
 impl<'a> FactoryReducedReleaseWitness<'a> {
     pub fn parse(raw: &'a [u8]) -> Result<Self> {
         if raw.len() < FACTORY_REDUCED_RELEASE_PREFIX_LEN
             || raw.len() > FACTORY_REDUCED_RELEASE_MAX_LEN
             || raw.get(..8) != Some(FACTORY_REDUCED_RELEASE_MAGIC.as_slice())
-            || read_u16(raw, 8) != 2
+            || !matches!(read_u16(raw, 8), 2 | 3)
             || read_u16(raw, 10) > 5
             || !(2..=16).contains(&read_u16(raw, 12))
             || read_u16(raw, 14) >= read_u16(raw, 12)
@@ -251,6 +254,13 @@ impl<'a> FactoryReducedReleaseWitness<'a> {
         } else {
             (None, &raw[0..0])
         };
+        let phase_context = if read_u16(raw, 8) == 3 {
+            let context = take(raw, &mut offset, FACTORY_REDUCED_PHASE_CONTEXT_LEN)?;
+            validate_phase_context(context)?;
+            Some(context)
+        } else {
+            None
+        };
         if offset != raw.len() || used != table.complete_usage() {
             return bad();
         }
@@ -286,6 +296,7 @@ impl<'a> FactoryReducedReleaseWitness<'a> {
             child_intent,
             child_keys,
             locality_end,
+            phase_context,
         })
     }
     pub fn operation(&self) -> FactoryTransitionOperation {
@@ -370,6 +381,9 @@ impl<'a> FactoryReducedReleaseWitness<'a> {
     }
     pub fn as_bytes(&self) -> &'a [u8] {
         self.raw
+    }
+    pub fn phase_context(&self) -> Option<&'a [u8]> {
+        self.phase_context
     }
     pub fn before(&self) -> &FactoryMultiAssetStateHeader<'a> {
         &self.before
@@ -466,6 +480,7 @@ impl<'a> FactoryReducedReleaseWitness<'a> {
             &self.raw[104..590],
             &self.raw[622..724],
             &self.raw[self.signatures_end()..self.locality_end],
+            self.phase_context.unwrap_or(&[]),
         ])
     }
     pub fn participants_commitment(&self) -> [u8; 32] {
@@ -1032,6 +1047,21 @@ pub fn factory_transition_locality_digest(body: &[u8], signatures_end: usize) ->
     ]))
 }
 
+fn validate_phase_context(raw: &[u8]) -> Result<()> {
+    if raw.len() != FACTORY_REDUCED_PHASE_CONTEXT_LEN
+        || !(super::FACTORY_PHASE_RESOLVED..=super::FACTORY_PHASE_CHALLENGING).contains(&raw[0])
+        || raw[73] != raw[0]
+        || raw[1..33] == [0; 32]
+        || raw[41..73] == [0; 32]
+        || raw[74..106] == [0; 32]
+        || raw[114..146] == [0; 32]
+        || raw[..73] != raw[73..146]
+    {
+        return bad();
+    }
+    Ok(())
+}
+
 /// Bounded read-only view for child State and reserve-lock gates. The authentic
 /// Factory Type separately performs the complete transition/rights/signature
 /// verifier. This avoids re-running every child's full intent validation in
@@ -1040,7 +1070,7 @@ pub fn factory_reduced_child_view(raw: &[u8]) -> Result<super::FactoryMaterialis
     if raw.len() < 788
         || raw.len() > FACTORY_REDUCED_RELEASE_MAX_LEN
         || raw.get(..8) != Some(FACTORY_REDUCED_RELEASE_MAGIC.as_slice())
-        || read_u16(raw, 8) != 2
+        || !matches!(read_u16(raw, 8), 2 | 3)
         || read_u16(raw, 10) != FactoryTransitionOperation::ReducedChild as u16
         || !(2..=16).contains(&read_u16(raw, 12))
         || read_u16(raw, 14) >= read_u16(raw, 12)
@@ -1079,6 +1109,10 @@ pub fn factory_reduced_child_view(raw: &[u8]) -> Result<super::FactoryMaterialis
     let intent = take(raw, &mut offset, len)?;
     let view = super::FactoryMaterialisationView::from_intent_bytes(intent)?;
     take(raw, &mut offset, read_u16(intent, 2) as usize * 66)?;
+    if read_u16(raw, 8) == 3 {
+        let context = take(raw, &mut offset, FACTORY_REDUCED_PHASE_CONTEXT_LEN)?;
+        validate_phase_context(context)?;
+    }
     if offset != raw.len() {
         return bad();
     }

@@ -125,9 +125,11 @@ pub fn materialisation_commitment(intent: &[u8]) -> [u8; 32] {
     crate::blake2b256(&[FACTORY_MULTI_ASSET_MATERIALISATION_DOMAIN, intent])
 }
 
+mod adjudication;
 mod materialisation;
 mod reduced;
 mod state;
+pub use adjudication::*;
 pub use materialisation::*;
 pub use reduced::*;
 pub use state::*;

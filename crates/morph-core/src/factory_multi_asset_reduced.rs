@@ -221,6 +221,57 @@ impl FactoryMultiAssetReducedRelease {
         wire::FactoryReducedReleaseWitness::parse(&raw)?.validate_transition()?;
         Ok(raw)
     }
+
+    /// Encode the existing reduced operation with an authenticated v3 phase
+    /// context. The two 73-byte contexts are the source and successor phase
+    /// tuples; both must be identical because a custody operation cannot open,
+    /// advance, or close an adjudication epoch. This is the phase-aware
+    /// producer used after maturity; legacy `encode_unsigned` remains v2.
+    pub fn encode_phase_unsigned(&mut self, phase_context: &[u8]) -> MultiAssetResult<Vec<u8>> {
+        self.encode_phase_frame(&vec![[0; 64]; self.signature_count()], phase_context)
+            .and_then(|raw| {
+                wire::FactoryReducedReleaseWitness::parse(&raw)?.validate_transition()?;
+                Ok(raw)
+            })
+    }
+
+    /// Phase-aware counterpart to `encode_authorized`. It reuses the existing
+    /// ReducedRelease signature rules and adds the v3 phase context to both
+    /// the locality commitment and participant signature digest.
+    pub fn encode_phase_authorized(
+        &mut self,
+        signatures: &[[u8; 64]],
+        phase_context: &[u8],
+    ) -> MultiAssetResult<Vec<u8>> {
+        if signatures.len() != self.signature_count() {
+            return invalid();
+        }
+        let raw = self.encode_phase_frame(signatures, phase_context)?;
+        wire::FactoryReducedReleaseWitness::parse(&raw)?.verify()?;
+        Ok(raw)
+    }
+
+    fn encode_phase_frame(
+        &mut self,
+        signatures: &[[u8; 64]],
+        phase_context: &[u8],
+    ) -> MultiAssetResult<Vec<u8>> {
+        if phase_context.len() != wire::FACTORY_REDUCED_PHASE_CONTEXT_LEN
+            || signatures.len() != self.signature_count()
+        {
+            return invalid();
+        }
+        let mut raw = self.encode_frame(signatures, true)?;
+        raw[8..10].copy_from_slice(&3u16.to_le_bytes());
+        raw.extend_from_slice(phase_context);
+        let locality = wire::FactoryReducedReleaseWitness::parse(&raw)?.locality_digest();
+        self.after.non_interference_digest = locality;
+
+        let mut authorized = self.encode_frame(signatures, true)?;
+        authorized[8..10].copy_from_slice(&3u16.to_le_bytes());
+        authorized.extend_from_slice(phase_context);
+        Ok(authorized)
+    }
     /// Public review before private child exits exist. This creates no parent
     /// authorization; the signer journal requires both possession attestations.
     pub fn encode_public_unsigned(&self) -> MultiAssetResult<Vec<u8>> {
