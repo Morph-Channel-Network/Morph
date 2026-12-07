@@ -1,0 +1,975 @@
+diff --git a/crates/morph-core/tests/contract_scripts/factory_multi_asset_adjudication.rs b/crates/morph-core/tests/contract_scripts/factory_multi_asset_adjudication.rs
+index 59a1013..25e4173 100644
+--- a/crates/morph-core/tests/contract_scripts/factory_multi_asset_adjudication.rs
++++ b/crates/morph-core/tests/contract_scripts/factory_multi_asset_adjudication.rs
+@@ -374 +374,14 @@ fn bound_fixture(duration: u64) -> (FactoryFixture, TransactionView, Vec<u8>, Ve
+-    let mut f = build_factory_profile(0, true, 1, true, 3, false);
++    bound_fixture_with_retention(duration, true)
++}
++
++fn bound_terminal_fixture(
++    duration: u64,
++) -> (FactoryFixture, TransactionView, Vec<u8>, Vec<u8>, Vec<u8>) {
++    bound_fixture_with_retention(duration, false)
++}
++
++fn bound_fixture_with_retention(
++    duration: u64,
++    retain: bool,
++) -> (FactoryFixture, TransactionView, Vec<u8>, Vec<u8>, Vec<u8>) {
++    let mut f = build_factory_profile(0, true, 1, retain, 3, false);
+@@ -860 +873,6 @@ fn reduced_bob_child_transaction(
+-    assert_eq!(before_state.phase(), factory::FACTORY_PHASE_RESOLVED);
++    assert!(matches!(
++        before_state.phase(),
++        factory::FACTORY_PHASE_RESOLVED
++            | factory::FACTORY_PHASE_OPEN
++            | factory::FACTORY_PHASE_CHALLENGING
++    ));
+@@ -1052,0 +1071,227 @@ fn reduced_bob_child_transaction(
++fn signed_reduced_phase_transition(
++    f: &mut FactoryFixture,
++    source_state: &TransactionView,
++    operation: morph_core::FactoryTransitionOperation,
++    rights_before: [u128; 3],
++) -> (TransactionView, Vec<u8>) {
++    use morph_core::FactoryTransitionOperation as Op;
++
++    assert!(matches!(
++        operation,
++        Op::ReducedRights | Op::ReducedDeposit | Op::FullCustody
++    ));
++    let source_data = source_state.outputs_data().get(0).unwrap().raw_data();
++    let before_state = factory::FactoryMultiAssetStateHeader::parse(&source_data).unwrap();
++    let before = before_state.fields();
++    let source = f.plan.source.clone();
++    let points = f.plan.source_outpoints.clone();
++    assert_eq!(source.vaults.len(), 1);
++    assert_eq!(source.vaults[0].asset, VaultAsset::Ckb);
++    assert_eq!(points.len(), 1);
++
++    const DELTA: u64 = 1_000_000_000; // 10 CKB
++    let before_rights = right_records(rights_before);
++    let mut after_rights = before_rights.clone();
++    let mut retained = source.clone();
++    let mut payouts = Vec::new();
++    match operation {
++        Op::ReducedRights => {
++            after_rights[0].quantity = after_rights[0].quantity.checked_sub(DELTA as u128).unwrap();
++        }
++        Op::ReducedDeposit => {
++            after_rights[0].quantity = after_rights[0].quantity.checked_add(DELTA as u128).unwrap();
++            retained.vaults[0].value.business_ckb = retained.vaults[0]
++                .value
++                .business_ckb
++                .checked_add(DELTA)
++                .unwrap();
++        }
++        Op::FullCustody => {
++            const RESERVE: u64 = 10_000_000_000; // 100 CKB payout reserve
++            retained.vaults[0].value.reserve = retained.vaults[0]
++                .value
++                .reserve
++                .checked_sub(RESERVE)
++                .unwrap();
++            retained.vaults[0].value.business_ckb = retained.vaults[0]
++                .value
++                .business_ckb
++                .checked_sub(DELTA)
++                .unwrap();
++            payouts.push(FactoryReducedReleasePayout {
++                asset: VaultAsset::Ckb,
++                value: MultiAssetValue {
++                    reserve: RESERVE,
++                    business_ckb: DELTA,
++                    amount: 0,
++                },
++                lock_script: f.template.locks[0].as_slice().to_vec(),
++                output_index: 2,
++            });
++        }
++        _ => unreachable!(),
++    }
++    let after_root = if operation == Op::FullCustody {
++        before.state_root
++    } else {
++        factory_right_sparse_root(&after_rights).unwrap()
++    };
++    let rights = if operation == Op::FullCustody {
++        Vec::new()
++    } else {
++        let owner = &before_rights[0].id;
++        vec![FactoryReducedReleaseRight {
++            before: factory_right_sparse_proof_compact(&before_rights, owner).unwrap(),
++            after: factory_right_sparse_proof_compact(&after_rights, owner).unwrap(),
++        }]
++    };
++    let members = factory_auth(&[0; 32], 3)
++        .into_iter()
++        .map(|participant| FactoryParticipantKey {
++            participant: participant.participant,
++            pubkey_sec1: participant.pubkey_sec1,
++        })
++        .collect();
++    let mut after = before;
++    after.update_number = before.update_number.checked_add(1).unwrap();
++    after.state_root = after_root;
++    after.content_root = retained.commitment().unwrap();
++    after.outpoint_root = if operation.moves_custody() {
++        [0; 32]
++    } else {
++        before.outpoint_root
++    };
++    let mut plan = FactoryMultiAssetReducedRelease {
++        operation,
++        before,
++        after,
++        members,
++        signer_index: 0,
++        old_state: MultiAssetOutPoint {
++            tx_hash: source_state.hash().unpack(),
++            index: 0,
++        },
++        transaction_hash: [1; 32],
++        carrier_capacity: CELL_CAPACITY,
++        source: source.clone(),
++        source_outpoints: points.clone(),
++        retained: retained.clone(),
++        factory_lock_script: f.factory_vault_lock.as_slice().to_vec(),
++        type_scripts: Vec::new(),
++        payouts,
++        rights,
++        materialisation: None,
++    };
++    let phase_bytes = phase_context(&before_state);
++    plan.set_phase_locality_digest(&phase_bytes).unwrap();
++    let after_data = phase_data(
++        &plan.after.encode().unwrap(),
++        plan.after.update_number,
++        after_root,
++        before_state.phase(),
++        as_hash(before_state.epoch_id()),
++        before_state.certificate_sequence(),
++        as_hash(before_state.opening_rights_root()),
++    );
++
++    let fee_key = signing_key(8);
++    let fee_capacity = CELL_CAPACITY
++        + if operation == Op::ReducedDeposit {
++            DELTA
++        } else {
++            0
++        }
++        + 5_000_000;
++    let (fee_point, fee_lock, fee_deps) =
++        create_fee_input(&mut f.template.context, &fee_key, fee_capacity);
++    let mut builder = TransactionBuilder::default().input(
++        CellInput::new_builder()
++            .previous_output(point(source_state, 0))
++            .build(),
++    );
++    if operation.moves_custody() {
++        for source_point in &points {
++            builder = builder.input(
++                CellInput::new_builder()
++                    .previous_output(
++                        OutPoint::new_builder()
++                            .tx_hash(source_point.tx_hash.pack())
++                            .index(source_point.index)
++                            .build(),
++                    )
++                    .build(),
++            );
++        }
++    }
++    let fee_input_index = if operation.moves_custody() { 2 } else { 1 };
++    builder = builder
++        .input(CellInput::new_builder().previous_output(fee_point).build())
++        .output(state_cell(
++            CELL_CAPACITY,
++            &f.factory_state_lock,
++            &f.factory_type,
++        ))
++        .output_data(Bytes::from(after_data).pack());
++    if operation.moves_custody() {
++        builder = builder
++            .output(
++                CellOutput::new_builder()
++                    .capacity(retained.vaults[0].value.capacity().unwrap())
++                    .lock(f.factory_vault_lock.clone())
++                    .build(),
++            )
++            .output_data(Bytes::new().pack());
++    }
++    for payout in &plan.payouts {
++        builder = builder
++            .output(
++                CellOutput::new_builder()
++                    .capacity(payout.value.capacity().unwrap())
++                    .lock(Script::from_slice(&payout.lock_script).unwrap())
++                    .build(),
++            )
++            .output_data(Bytes::new().pack());
++    }
++    builder = builder
++        .output(
++            CellOutput::new_builder()
++                .capacity(CELL_CAPACITY)
++                .lock(fee_lock)
++                .build(),
++        )
++        .output_data(Bytes::new().pack())
++        .cell_deps(fee_deps)
++        .witness(Bytes::new());
++    let draft = f.template.context.complete_tx(builder.build());
++    plan.transaction_hash = draft.hash().unpack();
++    let unsigned = plan.encode_phase_unsigned(&phase_bytes).unwrap();
++    let view = factory::FactoryReducedReleaseWitness::parse(&unsigned).unwrap();
++    view.validate_transition().unwrap();
++    let digest = view.signing_digest();
++    let signatures: Vec<_> = if operation == Op::FullCustody {
++        (1..=3)
++            .map(|member| signature(&signing_key(member), &digest))
++            .collect()
++    } else {
++        vec![signature(&signing_key(1), &digest)]
++    };
++    let frame = plan
++        .encode_phase_authorized(&signatures, &phase_bytes)
++        .unwrap();
++    factory::FactoryReducedReleaseWitness::parse(&frame)
++        .unwrap()
++        .verify()
++        .expect("complete operation proof and participant signatures validate before VM gate");
++    let tx = draft
++        .as_advanced_builder()
++        .set_witnesses(vec![
++            WitnessArgs::new_builder()
++                .output_type(Some(Bytes::from(frame.clone())).pack())
++                .build()
++                .as_bytes()
++                .pack(),
++        ])
++        .build();
++    (sign_fee_input(tx, fee_input_index, &fee_key), frame)
++}
++
+@@ -1134,0 +1380,432 @@ fn activate_retained_factory(
++fn verify_reduced_authorization(tx: &TransactionView, label: &str) {
++    let witness = tx.witnesses().get(0).expect("Factory witness").raw_data();
++    let args = WitnessArgs::from_slice(&witness).expect("WitnessArgs");
++    let raw = args
++        .output_type()
++        .to_opt()
++        .expect("Reduced output_type")
++        .raw_data();
++    factory::FactoryReducedReleaseWitness::parse(&raw)
++        .expect("well-formed reduced witness")
++        .verify()
++        .unwrap_or_else(|error| {
++            panic!("{label} is correctly signed and structurally valid: {error:?}")
++        });
++}
++
++fn signed_metadata_update(f: &mut FactoryFixture, source: &TransactionView) -> TransactionView {
++    let old_data = source.outputs_data().get(0).unwrap().raw_data();
++    let old = factory::FactoryMultiAssetStateHeader::parse(&old_data).unwrap();
++    let after_data = phase_data(
++        &old_data,
++        old.update_number().checked_add(1).unwrap(),
++        as_hash(old.state_root()),
++        old.phase(),
++        as_hash(old.epoch_id()),
++        old.certificate_sequence(),
++        as_hash(old.opening_rights_root()),
++    );
++    let draft = f.template.context.complete_tx(
++        TransactionBuilder::default()
++            .input(
++                CellInput::new_builder()
++                    .previous_output(point(source, 0))
++                    .build(),
++            )
++            .output(state_cell(
++                CELL_CAPACITY,
++                &f.factory_state_lock,
++                &f.factory_type,
++            ))
++            .output_data(Bytes::from(after_data.clone()).pack())
++            .witness(Bytes::new())
++            .build(),
++    );
++    let after = factory::FactoryMultiAssetStateHeader::parse(&after_data).unwrap();
++    let digest = after.update_signing_digest(&draft.hash().unpack()).unwrap();
++    let witness = fs_witness(
++        factory::FACTORY_STATE_WITNESS_UPDATE,
++        &f.plan.source,
++        &f.plan.source_outpoints,
++        &factory_auth(&digest, 3),
++    );
++    let args = WitnessArgs::from_slice(&witness).unwrap();
++    after
++        .verify_update_signatures(
++            &draft.hash().unpack(),
++            factory::FactoryMultiAssetStateWitness::parse(
++                &args.input_type().to_opt().unwrap().raw_data(),
++            )
++            .unwrap()
++            .signatures()
++            .unwrap(),
++        )
++        .expect("MORPHFS N-of-N signatures authenticate the exact metadata transaction");
++    draft
++        .as_advanced_builder()
++        .set_witnesses(vec![witness.pack()])
++        .build()
++}
++
++fn activation_attempt(f: &mut FactoryFixture, source: &TransactionView) -> TransactionView {
++    let old_data = source.outputs_data().get(0).unwrap().raw_data();
++    let old = factory::FactoryMultiAssetStateHeader::parse(&old_data).unwrap();
++    assert!(old.vaults_are_bound());
++    let after_data = phase_data(
++        &old_data,
++        old.update_number().checked_add(1).unwrap(),
++        as_hash(old.state_root()),
++        old.phase(),
++        as_hash(old.epoch_id()),
++        old.certificate_sequence(),
++        as_hash(old.opening_rights_root()),
++    );
++    let witness = fs_witness(
++        factory::FACTORY_STATE_WITNESS_ACTIVATE,
++        &f.plan.source,
++        &f.plan.source_outpoints,
++        &[],
++    );
++    phase_tx(f, source, &after_data, &witness, 0)
++}
++
++fn terminal_materialisation_transaction(
++    f: &mut FactoryFixture,
++    source_state: &TransactionView,
++) -> (TransactionView, Vec<u8>, FactoryMultiAssetMaterialisation) {
++    let mut plan = f.plan.clone();
++    assert!(
++        plan.retained.is_none(),
++        "terminal MORPHFM consumes the Factory"
++    );
++    plan.source = f.plan.source.clone();
++    plan.source_outpoints = f.plan.source_outpoints.clone();
++    plan.old_state = MultiAssetOutPoint {
++        tx_hash: source_state.hash().unpack(),
++        index: 0,
++    };
++    plan.transaction_hash = [1; 32];
++    plan.factory_carrier_capacity = CELL_CAPACITY;
++    plan.external_carrier_contribution = (plan.children.len() as u64)
++        .checked_mul(CELL_CAPACITY)
++        .unwrap();
++    plan.carrier_refund_lock = f.template.locks[0].as_slice().to_vec();
++    assert_eq!(
++        plan.source.vaults.len(),
++        1,
++        "bounded terminal candidate uses one Vault"
++    );
++    assert_eq!(
++        plan.children.len(),
++        1,
++        "bounded terminal candidate uses one child"
++    );
++    assert_eq!(plan.source.vaults[0].asset, VaultAsset::Ckb);
++    let total = plan.source.vaults[0].value;
++    let member_payout = MultiAssetValue {
++        reserve: total.reserve / 2,
++        business_ckb: total.business_ckb / 2,
++        amount: total.amount / 2,
++    };
++    let child = &mut plan.children[0].recovery;
++    child.manifest.vaults[0].value = total;
++    child.settlement.payouts[0].values = [member_payout, member_payout];
++    child.state.header.settlement_descriptor_commitment = child.settlement.commitment().unwrap();
++
++    let state_input = CellInput::new_builder()
++        .previous_output(point(source_state, 0))
++        .build();
++    let mut child_output_index = 1u32;
++    for child in &mut plan.children {
++        child.state_output_index = child_output_index;
++        let anchor = super::derived_funding_anchor(&state_input, child_output_index as u64);
++        let mut args = anchor.to_vec();
++        args.extend_from_slice(f.factory_type.calc_script_hash().as_slice());
++        args.extend_from_slice(&f.template.since.to_le_bytes());
++        let state_type = super::deploy_contract(&mut f.template.context, "morph-state-type", args);
++        let state_lock = super::deploy_contract(
++            &mut f.template.context,
++            "morph-state-lock",
++            state_type.calc_script_hash().as_slice().to_vec(),
++        );
++        let vault_args = morph_script_common::multi_asset::encode_multi_asset_vault_args(
++            &anchor,
++            f.template.since,
++            &state_type.calc_script_hash().unpack(),
++            &state_lock.calc_script_hash().unpack(),
++        )
++        .unwrap();
++        let vault_lock = super::deploy_contract(
++            &mut f.template.context,
++            "morph-vault-lock",
++            vault_args.to_vec(),
++        );
++        let recovery = &mut child.recovery;
++        recovery.scripts.state_type = state_type.as_slice().to_vec();
++        recovery.scripts.state_lock = state_lock.as_slice().to_vec();
++        recovery.scripts.vault_lock = vault_lock.as_slice().to_vec();
++        recovery.state.header.funding_anchor = anchor;
++        recovery.state.header.channel_id = blake2b256(&[&anchor]);
++        for entry in &mut recovery.manifest.vaults {
++            entry.lock_hash = vault_lock.calc_script_hash().unpack();
++        }
++        recovery.state.vault_content_set_root = recovery.manifest.commitment().unwrap();
++        recovery.outpoints = (0..recovery.manifest.vaults.len())
++            .map(|i| MultiAssetOutPoint {
++                tx_hash: [1; 32],
++                index: child_output_index + 1 + i as u32,
++            })
++            .collect();
++        child_output_index += 1 + recovery.manifest.vaults.len() as u32;
++    }
++
++    let fee_key = signing_key(8);
++    let fee_capacity = plan
++        .external_carrier_contribution
++        .checked_add(5_000_000)
++        .unwrap();
++    let (fee_point, _fee_lock, fee_deps) =
++        create_fee_input(&mut f.template.context, &fee_key, fee_capacity);
++    let mut builder = TransactionBuilder::default().input(state_input);
++    for source_point in &plan.source_outpoints {
++        builder = builder.input(
++            CellInput::new_builder()
++                .previous_output(
++                    OutPoint::new_builder()
++                        .tx_hash(source_point.tx_hash.pack())
++                        .index(source_point.index)
++                        .build(),
++                )
++                .build(),
++        );
++    }
++    builder = builder
++        .input(CellInput::new_builder().previous_output(fee_point).build())
++        .output(
++            CellOutput::new_builder()
++                .capacity(plan.factory_carrier_capacity)
++                .lock(Script::from_slice(&plan.carrier_refund_lock).unwrap())
++                .build(),
++        )
++        .output_data(Bytes::new().pack());
++    for child in &plan.children {
++        let recovery = &child.recovery;
++        let state_type = Script::from_slice(&recovery.scripts.state_type).unwrap();
++        let state_lock = Script::from_slice(&recovery.scripts.state_lock).unwrap();
++        let vault_lock = Script::from_slice(&recovery.scripts.vault_lock).unwrap();
++        let mut creation = recovery.state.clone();
++        creation.header.phase = Phase::Active;
++        creation.header.state_number = 0;
++        creation.vault_outpoint_set_root = [0; 32];
++        builder = builder
++            .output(state_cell(
++                recovery.state_carrier_capacity,
++                &state_lock,
++                &state_type,
++            ))
++            .output_data(Bytes::from(creation.encode().unwrap().to_vec()).pack());
++        builder = super::manifest_outputs(
++            builder,
++            &recovery.manifest,
++            &vault_lock,
++            &f.template.vault_types,
++        );
++    }
++    builder = builder.cell_deps(fee_deps).witness(Bytes::new());
++    let draft = f.template.context.complete_tx(builder.build());
++    let transaction = super::child_parties(&mut plan, draft, &[signing_key(2), signing_key(9)]);
++    plan.transaction_hash = transaction.hash().unpack();
++    let digest = plan.signing_digest().unwrap();
++    let witness = plan
++        .encode_witness(&plan.participants_commitment, &factory_auth(&digest, f.n))
++        .expect("terminal MORPHFM has fresh complete N-of-N authorization");
++    let parsed = factory::FactoryMaterialisationWitness::parse(&witness).unwrap();
++    parsed
++        .verify()
++        .expect("valid terminal and private-exit authorizations");
++    let witnessed = transaction
++        .as_advanced_builder()
++        .set_witnesses(vec![
++            WitnessArgs::new_builder()
++                .output_type(Some(Bytes::from(witness.clone())).pack())
++                .build()
++                .as_bytes()
++                .pack(),
++        ])
++        .build();
++    let fee_index = 1 + plan.source_outpoints.len();
++    let signed = sign_fee_input(witnessed, fee_index, &fee_key);
++    (signed, witness, plan)
++}
++
++#[ignore = "requires build-contracts"]
++#[test]
++fn factory_adjudication_vm_phase_gates_cooperative_terminal_materialisation() {
++    let duration = 20;
++    let (mut f, activated, manifest, points, opening_rights) = bound_terminal_fixture(duration);
++
++    // The RESOLVED terminal transaction is fully conserved, carrier-funded,
++    // child-authorized, and signed by every Factory participant.
++    let (resolved_terminal, resolved_frame, resolved_plan) =
++        terminal_materialisation_transaction(&mut f, &activated);
++    let resolved_witness = factory::FactoryMaterialisationWitness::parse(&resolved_frame).unwrap();
++    resolved_witness.verify().unwrap();
++    let activated_hash: [u8; 32] = activated.hash().unpack();
++    let terminal_hash: [u8; 32] = resolved_terminal.hash().unpack();
++    assert_eq!(resolved_plan.old_state.tx_hash, activated_hash);
++    assert_eq!(resolved_plan.transaction_hash, terminal_hash);
++    assert!(
++        resolved_plan
++            .encode_witness(
++                &resolved_plan.participants_commitment,
++                &factory_auth(&resolved_plan.signing_digest().unwrap(), 2),
++            )
++            .is_err(),
++        "two member approvals cannot authorize this three-member redistribution"
++    );
++    let terminal_cycles = f
++        .template
++        .context
++        .verify_tx(&resolved_terminal, MAX_CYCLES)
++        .expect("RESOLVED cooperative terminal MORPHFM positive control");
++    log_vm_metrics(
++        &f.template.context,
++        "N-of-N terminal MORPHFM (RESOLVED)",
++        &resolved_terminal,
++        terminal_cycles,
++        Some(resolved_frame.len()),
++    );
++
++    // Produce a well-formed terminal body with only Alice and Bob's valid
++    // signatures. The contract itself must reject it because Charlie did not
++    // authorize this exact redistribution.
++    let mut partial_frame = resolved_frame.clone();
++    let intent_len = u32::from_le_bytes(partial_frame[12..16].try_into().unwrap()) as usize;
++    let charlie_signature = 24 + intent_len + 4 + 2 * (32 + 33);
++    partial_frame[charlie_signature..charlie_signature + 64].fill(0);
++    let partial_witness = factory::FactoryMaterialisationWitness::parse(&partial_frame).unwrap();
++    assert!(partial_witness.verify().is_err());
++    let partial_terminal = resolved_terminal
++        .as_advanced_builder()
++        .set_witnesses(vec![
++            WitnessArgs::new_builder()
++                .output_type(Some(Bytes::from(partial_frame)).pack())
++                .build()
++                .as_bytes()
++                .pack(),
++        ])
++        .build();
++    let partial_terminal = sign_fee_input(
++        partial_terminal,
++        1 + resolved_plan.source_outpoints.len(),
++        &signing_key(8),
++    );
++    assert!(
++        f.template
++            .context
++            .verify_tx(&partial_terminal, MAX_CYCLES)
++            .is_err(),
++        "terminal redistribution without Charlie's consent is rejected in the VM"
++    );
++
++    let (open, epoch) = opened(
++        &mut f,
++        &activated,
++        &manifest,
++        &points,
++        &opening_rights,
++        duration,
++    );
++    let (open_terminal, open_frame, _) = terminal_materialisation_transaction(&mut f, &open);
++    let open_witness = factory::FactoryMaterialisationWitness::parse(&open_frame).unwrap();
++    open_witness
++        .verify()
++        .expect("OPEN candidate has fresh N-of-N signatures");
++    rejects(&f.template.context, &open_terminal, &[69]);
++
++    // Prior resolved approvals are valid for their original body only. Replaying
++    // that witness against OPEN changes both the consumed State point and tx hash.
++    let replayed_old = open_terminal
++        .as_advanced_builder()
++        .set_witnesses(vec![
++            WitnessArgs::new_builder()
++                .output_type(Some(Bytes::from(resolved_frame.clone())).pack())
++                .build()
++                .as_bytes()
++                .pack(),
++        ])
++        .build();
++    let replayed_old = sign_fee_input(
++        replayed_old,
++        1 + resolved_plan.source_outpoints.len(),
++        &signing_key(8),
++    );
++    rejects(&f.template.context, &replayed_old, &[69]);
++
++    // A correctly signed off-chain certificate is a distinct witness domain and
++    // cannot be parsed or substituted as MORPHFM authorization.
++    let open_data = open.outputs_data().get(0).unwrap().raw_data();
++    let open_header = factory::FactoryMultiAssetStateHeader::parse(&open_data).unwrap();
++    let certificate = cert_frame(
++        &f,
++        &open,
++        &manifest,
++        &points,
++        &opening_rights,
++        duration,
++        1,
++        epoch,
++        factory::FACTORY_ADJUDICATION_PUBLISH,
++    );
++    let parsed_certificate = factory::FactoryAdjudicationWitness::parse(&certificate).unwrap();
++    let certificate_digest = parsed_certificate
++        .certificate_digest(
++            &open_header,
++            &epoch,
++            1,
++            f.factory_type.calc_script_hash().as_slice(),
++        )
++        .unwrap();
++    parsed_certificate
++        .verify_certificate_signatures(&certificate_digest, open_header.participants_commitment())
++        .unwrap();
++    assert!(factory::FactoryMaterialisationWitness::parse(&certificate).is_err());
++    let certificate_replay = open_terminal
++        .as_advanced_builder()
++        .set_witnesses(vec![
++            WitnessArgs::new_builder()
++                .output_type(Some(Bytes::from(certificate)).pack())
++                .build()
++                .as_bytes()
++                .pack(),
++        ])
++        .build();
++    let certificate_replay = sign_fee_input(
++        certificate_replay,
++        1 + resolved_plan.source_outpoints.len(),
++        &signing_key(8),
++    );
++    rejects(&f.template.context, &certificate_replay, &[69]);
++
++    let (rights1, root1) = claims([250_000_000_000, 350_000_000_000, 300_000_000_000]);
++    let challenged = publish(
++        &mut f,
++        &open,
++        &manifest,
++        &points,
++        &rights1,
++        root1,
++        duration,
++        1,
++        epoch,
++        factory::FACTORY_ADJUDICATION_PUBLISH,
++    );
++    let (challenge_terminal, challenge_frame, _) =
++        terminal_materialisation_transaction(&mut f, &challenged);
++    factory::FactoryMaterialisationWitness::parse(&challenge_frame)
++        .unwrap()
++        .verify()
++        .expect("CHALLENGING candidate has fresh N-of-N signatures");
++    rejects(&f.template.context, &challenge_terminal, &[69]);
++}
++
+@@ -1525,0 +2203 @@ fn factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_matu
++    verify_reduced_authorization(&forbidden_release, "OPEN ReducedRelease");
+@@ -1527,0 +2206,18 @@ fn factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_matu
++    assert_eq!(open_header.phase(), factory::FACTORY_PHASE_OPEN);
++    assert!(open_header.vaults_are_bound());
++    let open_activation = activation_attempt(&mut f, &open);
++    rejects(&f.template.context, &open_activation, &[69]);
++    let open_rights = [300_000_000_000; 3];
++    for operation in [
++        morph_core::FactoryTransitionOperation::ReducedRights,
++        morph_core::FactoryTransitionOperation::ReducedDeposit,
++        morph_core::FactoryTransitionOperation::FullCustody,
++    ] {
++        let (attempt, _) = signed_reduced_phase_transition(&mut f, &open, operation, open_rights);
++        verify_reduced_authorization(&attempt, "OPEN reduced operation");
++        rejects(&f.template.context, &attempt, &[69]);
++    }
++    let (open_child, _, _) = reduced_bob_child_transaction(&mut f, &open, open_rights);
++    verify_reduced_authorization(&open_child, "OPEN ReducedChild");
++    rejects(&f.template.context, &open_child, &[69]);
++
+@@ -1570,0 +2267,28 @@ fn factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_matu
++    assert_eq!(
++        challenged1_header.phase(),
++        factory::FACTORY_PHASE_CHALLENGING
++    );
++    assert!(challenged1_header.vaults_are_bound());
++    let challenge_activation = activation_attempt(&mut f, &challenged1);
++    rejects(&f.template.context, &challenge_activation, &[69]);
++    let challenge_rights = [250_000_000_000, 350_000_000_000, 300_000_000_000];
++    let challenge_metadata = signed_metadata_update(&mut f, &challenged1);
++    rejects(&f.template.context, &challenge_metadata, &[69]);
++    let challenge_release =
++        reduced_alice_transaction(&mut f, &challenged1, challenge_rights, 20_000_000_000);
++    verify_reduced_authorization(&challenge_release, "CHALLENGING ReducedRelease");
++    rejects(&f.template.context, &challenge_release, &[69]);
++    for operation in [
++        morph_core::FactoryTransitionOperation::ReducedRights,
++        morph_core::FactoryTransitionOperation::ReducedDeposit,
++        morph_core::FactoryTransitionOperation::FullCustody,
++    ] {
++        let (attempt, _) =
++            signed_reduced_phase_transition(&mut f, &challenged1, operation, challenge_rights);
++        verify_reduced_authorization(&attempt, "CHALLENGING reduced operation");
++        rejects(&f.template.context, &attempt, &[69]);
++    }
++    let (challenge_child, _, _) =
++        reduced_bob_child_transaction(&mut f, &challenged1, challenge_rights);
++    verify_reduced_authorization(&challenge_child, "CHALLENGING ReducedChild");
++    rejects(&f.template.context, &challenge_child, &[69]);
+@@ -1686,0 +2411,20 @@ fn factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_matu
++    // Positive controls: each custody/rights lane is executable again from RESOLVED.
++    let resolved_rights = [200_000_000_000, 400_000_000_000, 300_000_000_000];
++    let resolved_metadata = signed_metadata_update(&mut f, &mature);
++    f.template
++        .context
++        .verify_tx(&resolved_metadata, MAX_CYCLES)
++        .expect("RESOLVED MORPHFS update with unchanged selected root");
++    for operation in [
++        morph_core::FactoryTransitionOperation::ReducedRights,
++        morph_core::FactoryTransitionOperation::ReducedDeposit,
++        morph_core::FactoryTransitionOperation::FullCustody,
++    ] {
++        let (control, _) =
++            signed_reduced_phase_transition(&mut f, &mature, operation, resolved_rights);
++        f.template
++            .context
++            .verify_tx(&control, MAX_CYCLES)
++            .unwrap_or_else(|error| panic!("RESOLVED {operation:?} positive control: {error:?}"));
++    }
++
+diff --git a/findings/WO-MORPH-07/architecture-decision.md b/findings/WO-MORPH-07/architecture-decision.md
+index e79ebb4..411c6c1 100644
+--- a/findings/WO-MORPH-07/architecture-decision.md
++++ b/findings/WO-MORPH-07/architecture-decision.md
+@@ -3,5 +3,7 @@
+-**Status:** Prototype decision; WO-MORPH-07B checkpoint **PARTIAL**. The local
+-CKB-VM lifecycle now includes post-adjudication Alice withdrawal, Bob child
+-creation/recovery, retained Factory activation and a successor epoch. This ADR
+-records remaining terminal-rights and full phase-bypass gaps. It does not
+-authorize a production deployment.
++**Status:** Prototype decision; WO-MORPH-07C bounded contract security
++checkpoint **PASS**. The CKB-VM qualification now covers the adjudication
++lifecycle and signed phase-gate adversaries for every applicable Factory
++witness route. Terminal MORPHFM remains a distinct N-of-N cooperative
++operation; permissionless terminal settlement against selected rights is
++unsupported. This ADR does not authorize production deployment or node
++qualification.
+@@ -83,4 +85,6 @@ inputs must cover outputs and leave a nonzero fee; the State carrier and Vault
+-set cannot contribute. The CKB-VM fixture measures this arithmetic from actual
+-transaction inputs and outputs. Its fee cells use the test harness's
+-AlwaysSuccess lock, so it does not qualify wallet signature authentication.
+-On chain, normal input-lock execution must authenticate the fee owner.
++set cannot contribute. The CKB-VM fixtures use actual standard
++secp256k1-blake160 SighashAll wallet locks, sign the fee inputs, and return
++change to the same wallet. Terminal MORPHFM separately funds child State
++carriers and the transaction fee; it does not borrow Factory Vault value or the
++Factory State carrier. These are VM execution and conservation results, not
++node fee-policy or relay claims.
+@@ -99,6 +103,6 @@ No existing Factory path is excluded from the inventory:
+-| Factory Type `MORPHFS!` | Root funding, activation, metadata update | Root bootstrap signatures remain required. Versioned non-adjudication updates require RESOLVED, preserve the selected rights root, and retain the existing exact State/Type/lock identity, custody and N-of-N checks. Activation preserves the retained-Vault reactivation route and advances the versioned canonical revision. |
+-| Factory Type `MORPHFR!` | ReducedRelease | `authenticate_reduced_source` requires RESOLVED, the exact consumed State OutPoint, Type and State lock, and matching versioned phase context; Morph compact proofs validate the touched claim. Alice's selected 2,000 CKB withdrawal executes after maturity. A correctly signed OPEN-phase release is rejected. |
+-| Factory Type `MORPHFR!` | ReducedRights | Same resolved-source and versioned-context gate; existing proof and authorization verifier remains responsible for the rights-only transition. Runtime gate is present, but no otherwise-valid signed OPEN/CHALLENGING VM negative is yet recorded. |
+-| Factory Type `MORPHFR!` | ReducedDeposit | Same resolved-source gate; existing deposit conservation and authorization verifier remains responsible for the added custody. Runtime gate is present, but no otherwise-valid signed OPEN/CHALLENGING VM negative is yet recorded. |
+-| Factory Type `MORPHFR!` | FullCustody (operation tag 4) | Same resolved-source gate. It requires all participant signatures and is a distinct cooperative redistribution authorization. It does not prove that terminal payouts equal the selected rights root; selected-right terminal settlement remains unimplemented. |
+-| Factory Type `MORPHFR!` | ReducedChild (operation tag 5) | Same resolved-source gate; the reduced Bob proof feeds Morph's materialisation, child funding, recovery-authorization, child-origin and private-exit delivery verifiers. Bob's 500 CKB child is created from his selected 4,000 CKB rights; his remaining claim and Charlie's unchanged claim are checked. |
++| Factory Type `MORPHFS!` | Root funding, activation, metadata update | Root bootstrap signatures remain required. Versioned updates require RESOLVED, preserve the selected rights root, and retain exact State/Type/lock identity, custody and N-of-N checks. Fully signed metadata updates are rejected in OPEN and CHALLENGING; an unchanged-root update passes in RESOLVED. ACTIVATE attempts against bound OPEN/CHALLENGING States are rejected; those States are not unbound activation pre-states. Initial and retained-Vault activation positive controls pass. |
++| Factory Type `MORPHFR!` | ReducedRelease | `authenticate_reduced_source` requires RESOLVED, the exact consumed State OutPoint, Type and State lock, and matching versioned phase context; Morph compact proofs validate the touched claim. Alice's selected 2,000 CKB withdrawal executes after maturity. Otherwise-valid Alice releases with valid signatures and external fees are rejected in both OPEN and CHALLENGING. |
++| Factory Type `MORPHFR!` | ReducedRights | Same resolved-source and versioned-context gate; existing proof and authorization verifier remains responsible for the rights-only transition. Correctly signed OPEN and CHALLENGING transactions are rejected; a RESOLVED positive control passes. |
++| Factory Type `MORPHFR!` | ReducedDeposit | Same resolved-source gate; existing deposit conservation and authorization verifier remains responsible for the added custody. Correctly signed and backed OPEN and CHALLENGING transactions are rejected; a RESOLVED positive control passes. |
++| Factory Type `MORPHFR!` | FullCustody (operation tag 4) | Same resolved-source gate. It requires all participant signatures and is a distinct cooperative redistribution authorization. Correctly N-of-N-signed OPEN and CHALLENGING candidates are rejected; a RESOLVED cooperative positive control passes. This does not prove payouts equal selected rights; terminal selected-right settlement remains unsupported. |
++| Factory Type `MORPHFR!` | ReducedChild (operation tag 5) | Same resolved-source gate; the reduced Bob proof feeds Morph's materialisation, child funding, recovery-authorization, child-origin and private-exit delivery verifiers. Correct child candidates are rejected in OPEN and CHALLENGING; Bob's 500 CKB child succeeds in RESOLVED, leaving his 3,500 CKB claim and Charlie's unchanged 3,000 CKB claim. |
+@@ -106,10 +110,11 @@ No existing Factory path is excluded from the inventory:
+-| Factory Type `MORPHFM!` | Full materialisation | `authenticate_source` requires RESOLVED and authenticates source State OutPoint, State Type/lock, complete manifest and Vault OutPoints. For a retained, phase-versioned Factory, the selected rights root must remain unchanged. A no-retained terminal materialisation requires N-of-N signatures on the exact transaction and consumed State OutPoint, so it is cooperative redistribution. It is not a selected-rights settlement verifier: terminal payouts and child allocations are not mapped to selected rights. |
+-| Factory Vault lock | Global `MORPHFR!` / `MORPHFM!` witness gate | Consumes the same global witness frame and authenticates the actual Factory State source. The Factory Type still performs the full proof, signature, allocation and transaction checks. Vault cells are forbidden as adjudication inputs. |
+-| Child State Type / origin | Child creation from Factory | `verify_child_creation` requires a bound RESOLVED Factory parent and verifies the parent outpoint, transaction hash, derived funding anchor, child State and Factory origin. A child output alone cannot bypass the parent Factory Type verifier. |
+-
+-The retained materialisation guard is compiled into the local Factory Type ELF.
+-The selected-rights terminal materialisation mapping is not complete. The
+-separate N-of-N FullCustody/MORPHFM path must be described as cooperative
+-redistribution and cannot be presented as enforcing adjudicated allocations.
+-Phase-gating runtime paths are inventoried above, but signed VM negatives are
+-not yet present for every route. The checkpoint is therefore PARTIAL.
++| Factory Type `MORPHFM!` | Full materialisation | `authenticate_source` requires RESOLVED and authenticates source State OutPoint, State Type/lock, complete manifest and Vault OutPoints. For retained phase-versioned materialisation the selected rights root remains unchanged. A no-retained terminal transaction passes in RESOLVED with fresh N-of-N signatures bound to the actual consumed State OutPoint and transaction; a two-of-three witness with Charlie's signature absent is rejected in the VM. The same otherwise-valid terminal transaction is rejected in OPEN and CHALLENGING. A prior exact-transaction witness and a valid off-chain certificate cannot substitute. Physical conservation and State-carrier refund checks remain enforced by the existing regression suite. This authorizes cooperative redistribution only; terminal payouts are not mapped to selected rights, so permissionless selected-right settlement remains unsupported. |
++| Factory Vault lock | Global `MORPHFR!` / `MORPHFM!` witness gate | Consumes the same global witness frame and authenticates the actual Factory State source through the same phase-aware source verifier. The passing RESOLVED ReducedChild and terminal MORPHFM controls execute the actual Factory Vault lock; their OPEN/CHALLENGING counterparts reject. The Factory Type still performs the full proof, signature, allocation and transaction checks. Vault cells are forbidden as adjudication inputs. |
++| Child State Type / origin | Child creation from Factory | `verify_child_creation` requires a bound RESOLVED Factory parent and verifies the parent outpoint, transaction hash, derived funding anchor, child State and Factory origin. The actual ReducedChild controls exercise child-origin validation in RESOLVED and reject same-form child candidates in OPEN/CHALLENGING. A child output alone cannot bypass the parent Factory Type verifier. |
++
++The existing retained materialisation guard remains intact. The bounded VM
++checks establish that each applicable Factory witness route is phase-gated and
++that existing custody operations resume from RESOLVED. Terminal MORPHFM stays
++an exact-transaction, N-of-N cooperative redistribution operation; it does not
++enforce the selected rights root. No counterexample to the required unanimous
++authorization was observed. Permissionless terminal settlement against
++selected rights is unsupported and is not claimed.
+@@ -129,7 +134,9 @@ not yet present for every route. The checkpoint is therefore PARTIAL.
+-- VM adversaries cover a fully signed OPEN metadata update and ReducedRelease,
+-  deployment and membership replay, invalid signatures, backing overflow,
+-  policy mismatch, equal sequence, old-epoch certificate replay, premature
+-  maturity, authenticated fee failures, Vault consumption, and a conflicting
+-  opening context. Dedicated otherwise-valid signed forbidden-phase VM
+-  transactions for ReducedRights, ReducedDeposit, FullCustody, stand-alone
+-  MORPHFM, retained activation, and child-origin/Vault-lock paths remain.
++- VM adversaries cover correctly signed OPEN and CHALLENGING attempts through
++  MORPHFS metadata update and ACTIVATE; ReducedRelease, ReducedRights,
++  ReducedDeposit, FullCustody and ReducedChild; and terminal MORPHFM. RESOLVED
++  positive controls execute metadata update, the reduced rights/deposit/full
++  custody lanes, child creation and terminal materialisation. The Factory Vault
++  lock and child-origin scripts are exercised by those actual transaction
++  paths. The terminal adversaries include a fresh N-of-N candidate, missing
++  Charlie authorization, replay of the prior RESOLVED approval, and substitution
++  of a correctly signed off-chain certificate.
+diff --git a/findings/WO-MORPH-07/qualification.md b/findings/WO-MORPH-07/qualification.md
+index e3662ad..2c0cb2f 100644
+--- a/findings/WO-MORPH-07/qualification.md
++++ b/findings/WO-MORPH-07/qualification.md
+@@ -3,9 +3,10 @@
+-**WO-MORPH-07B result: PARTIAL.** The adjudication lifecycle now continues
+-through Alice's selected-right withdrawal, Bob's selected-right child creation,
+-retained Factory reactivation, and a second explicitly authorized epoch. The
+-actual ReducedChild transaction and existing child private-exit recovery path
+-execute in CKB-VM. The checkpoint remains partial because phase-gate adversarial
+-coverage is incomplete for every witness route and terminal MORPHFM still has
+-no selected-rights-to-payout mapping. The N-of-N cooperative redistribution
+-route is distinct in its authorization strength and is not adjudicated-rights
+-settlement. No node timing or reorganization claim is made.
++**WO-MORPH-07C bounded result: PASS.** Correctly authorized phase transitions,
++permissionless fallback/publication/maturity, independent withdrawal, child
++materialisation, retained Factory activation and successor-epoch fallback pass
++in CKB-VM. Otherwise-valid signed candidates exercise all applicable Factory
++witness routes in OPEN and CHALLENGING, with positive controls in RESOLVED.
++Terminal MORPHFM remains a separate exact-transaction N-of-N cooperative
++redistribution path; permissionless settlement against selected rights is
++unsupported. **WO-MORPH-07 overall remains a prototype checkpoint** pending
++real-node timing/reorganization qualification and PM authorization. No
++production deployment is authorized.
+@@ -29 +29,0 @@ settlement. No node timing or reorganization claim is made.
+-| `cargo +1.95.0 fmt --all --check` | PASS after the final measurement change. |
+@@ -32 +32,4 @@ settlement. No node timing or reorganization claim is made.
+-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored --nocapture` | PASS, 115/115 after the final lifecycle and capacity changes. |
++| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored --nocapture` | Historical WO-MORPH-07B result: PASS, 115/115. |
++| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored` | Final WO-MORPH-07C result: PASS, 116/116, including both adjudication VM tests. |
++| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts factory_adjudication_vm_ -- --ignored --nocapture --test-threads=1` | PASS, 2/2: lifecycle and phase-gated terminal MORPHFM. |
++| `cargo +1.95.0 fmt --all --check` | PASS after final source changes. |
+@@ -35 +38 @@ settlement. No node timing or reorganization claim is made.
+-Exact captured stdout/stderr is preserved in [`test-output-07b`](test-output-07b/): nine model results, 13 shared-library results, all 115 contract regression results, and the extended lifecycle measurements.
++Exact captured stdout/stderr for the historical 07B run remains in [`test-output-07b`](test-output-07b/). Final 07C test output and focused VM metrics are in [`test-output-07c`](test-output-07c/); trailing whitespace and blank EOF lines are normalized for review.
+@@ -79,5 +82,6 @@ fee cell, return 999.95 CKB, and pay 0.05 CKB (5,000,000 Shannons). Reduced
+-withdrawal/child fixtures likewise authenticate their fee wallet; the child
+-transaction separately funds its child carrier. Unauthorized fee signature,
+-change amount/lock diversion, zero-fee adjudication, State-carrier diversion,
+-and Vault input attempts are rejected. This qualifies the test fixture's lock
+-authorization and conservation, not wallet operation on a production node.
++withdrawal/child and terminal MORPHFM fixtures authenticate their fee wallet;
++the terminal transaction separately funds its child carrier and leaves the
++Factory carrier refunded. Unauthorized fee signature, change amount/lock
++diversion, zero-fee adjudication, State-carrier diversion, and Vault input
++attempts are rejected. This qualifies test-wallet lock execution and
++conservation, not production-node fee policy or relay.
+@@ -163,19 +167,56 @@ SHA-256 hashes are from the successful pinned `make build-contracts` output.
+-## Remaining qualification work
+-
+-- Phase-bypass VM evidence currently verifies a fully signed MORPHFS metadata
+-  update and an Alice ReducedRelease during OPEN. Runtime inspection enumerates
+-  and phase-gates ReducedRights, ReducedDeposit, FullCustody, ReducedChild,
+-  terminal MORPHFM, retained Factory activation, Vault-lock dispatch, and child
+-  origin. Correctly signed, otherwise-valid forbidden-phase VM transactions
+-  and permitted-phase positive controls are not yet present for every route.
+-- Terminal MORPHFM does not bind each terminal payout or child allocation to a
+-  selected rights record. The existing all-participant materialisation
+-  signature authorizes its exact transaction against the consumed resolved
+-  State OutPoint. That is a separate N-of-N cooperative redistribution path;
+-  it is not a selected-rights settlement proof. No claim is made that omitted
+-  or inconsistent terminal payouts are rejected as selected-right violations.
+-  Adjudicated-right terminal settlement needs an explicit owner-to-payout
+-  destination binding or must remain unavailable.
+-- The corrected Model and VM tests exercise actual wallet locks in CKB-VM, but
+-  node-level fee policy, relative-block acceptance timing, reorganization and
+-  mempool races are outside this checkpoint.
++## WO-MORPH-07C final bounded qualification
++
++### Phase-gate results
++
++| Witness path | OPEN | CHALLENGING | RESOLVED control |
++| --- | --- | --- | --- |
++| MORPHFS metadata UPDATE | Fresh N-of-N signatures, exact transaction | Fresh N-of-N signatures, exact transaction | Unchanged-root update passes |
++| MORPHFS ACTIVATE | Bound-State attempt rejected | Bound-State attempt rejected | Initial and retained-Vault activation pass |
++| MORPHFR ReducedRelease | Alice signature, compact proofs and fee; rejected | Alice signature, compact proofs and fee; rejected | Alice withdraws 2,000 CKB |
++| MORPHFR ReducedRights | Signed valid proof and fee; rejected | Signed valid proof and fee; rejected | Positive rights-only control passes |
++| MORPHFR ReducedDeposit | Backed external deposit and signature; rejected | Backed external deposit and signature; rejected | Positive deposit control passes |
++| MORPHFR FullCustody | Full N-of-N candidate rejected | Full N-of-N candidate rejected | Full N-of-N cooperative control passes |
++| MORPHFR ReducedChild | Bob proof, child package, recovery auth and fee; rejected | Same valid child candidate rejected | Bob creates a 500 CKB child; private recovery passes |
++| MORPHFM terminal materialisation | Fresh N-of-N exact-body candidate rejected | Fresh N-of-N exact-body candidate rejected | Full terminal candidate passes; incomplete Charlie signature rejected |
++
++The reduced child candidates contain the actual Factory Vault inputs and child
++State/Vault outputs. The passing RESOLVED controls execute the Factory Type,
++Vault lock and child-origin validation paths. OPEN/CHALLENGING attempts reject
++at the phase gate; this report does not claim independent per-script error
++ordering beyond the observed transaction-level CKB-VM rejection.
++
++The terminal test also verifies that a prior RESOLVED exact-transaction witness
++fails when replayed against OPEN, and that a valid signed off-chain certificate
++cannot parse as a MORPHFM witness. All three Factory participants must sign the
++terminal intent. A transaction with Charlie's signature absent/zero is rejected
++by the VM. Thus no member can be forced into terminal cooperative
++redistribution through another member's signatures. Cooperative N-of-N payout
++choices are not checked against selected rights; **permissionless terminal
++settlement against those rights is unsupported and not implemented**. No
++counterexample to the requested cooperative authorization guarantee was
++observed.
++
++### Test and resource results
++
++- Pinned Rust `1.95.0`; formatting check passes.
++- Host-model tests: 9/9; shared script-library tests: 13/13.
++- Complete ignored contract regression suite: 116/116; the two adjudication VM
++  tests are `factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_maturity`
++  and `factory_adjudication_vm_phase_gates_cooperative_terminal_materialisation`.
++- Focused adjudication VM filter `factory_adjudication_vm_`: 2/2.
++- A passing resolved terminal MORPHFM measured 9,854,439 cycles, 3,578 packed
++  transaction bytes, 2,172 witness bytes, 2,152 MORPHFM frame bytes and a
++  5,000,000-Shannon fee. The output-0 carrier refund remains 100,000,000,000
++  Shannons; child State carrier is externally funded. Exact run metrics are in
++  `test-output-07c/adjudication-vm.txt`.
++- Existing State capacity measurements remain 456 CKB for the 306-byte State
++  and 529 CKB for the 379-byte versioned State. This checkpoint changes test
++  coverage and documentation only; no contract ELF or production source was
++  changed.
++
++### Remaining limitations
++
++- No permissionless terminal settlement against the selected rights root is
++  implemented. Terminal MORPHFM remains unanimous cooperative redistribution.
++- Relative-block timing, mempool races, reorganization and canonical node
++  behavior require WO-MORPH-08 and PM authorization.
+@@ -183,6 +224,5 @@ SHA-256 hashes are from the successful pinned `make build-contracts` output.
+-  Durable signer non-equivocation reservations are a host-model property here,
+-  not an on-chain fair-exchange guarantee. No unconditional latest-state
+-  guarantee is claimed.
+-- Membership is fixed at three and the asset is native CKB. There is no
+-  threshold signing, membership change, virtual channel, or production
+-  deployment in this prototype.
++  Durable signer reservations are a host-model property; no fair-exchange or
++  unconditional latest-state guarantee is claimed.
++- Membership remains fixed at three and the asset is native CKB. Threshold
++  signing, membership changes and virtual channels remain out of scope.
++- No push, PR update or upstream publication occurred.

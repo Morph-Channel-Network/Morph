@@ -1,14 +1,15 @@
 # WO-MORPH-07 qualification evidence
 
-**WO-MORPH-07B result: PARTIAL.** The adjudication lifecycle now continues
-through Alice's selected-right withdrawal, Bob's selected-right child creation,
-retained Factory reactivation, and a second explicitly authorized epoch. The
-actual ReducedChild transaction and existing child private-exit recovery path
-execute in CKB-VM. The checkpoint remains partial because phase-gate adversarial
-coverage is incomplete for every witness route and terminal MORPHFM still has
-no selected-rights-to-payout mapping. The N-of-N cooperative redistribution
-route is distinct in its authorization strength and is not adjudicated-rights
-settlement. No node timing or reorganization claim is made.
+**WO-MORPH-07C bounded result: PASS.** Correctly authorized phase transitions,
+permissionless fallback/publication/maturity, independent withdrawal, child
+materialisation, retained Factory activation and successor-epoch fallback pass
+in CKB-VM. Otherwise-valid signed candidates exercise all applicable Factory
+witness routes in OPEN and CHALLENGING, with positive controls in RESOLVED.
+Terminal MORPHFM remains a separate exact-transaction N-of-N cooperative
+redistribution path; permissionless settlement against selected rights is
+unsupported. **WO-MORPH-07 overall remains a prototype checkpoint** pending
+real-node timing/reorganization qualification and PM authorization. No
+production deployment is authorized.
 
 ## Workspace and build environment
 
@@ -26,13 +27,15 @@ settlement. No node timing or reorganization claim is made.
 
 | Command | Observed result |
 | --- | --- |
-| `cargo +1.95.0 fmt --all --check` | PASS after the final measurement change. |
 | `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test wo_morph_06_model -- --nocapture` | PASS, 9/9. |
 | `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-script-common --lib -- --nocapture` | PASS, 13/13. |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored --nocapture` | PASS, 115/115 after the final lifecycle and capacity changes. |
+| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored --nocapture` | Historical WO-MORPH-07B result: PASS, 115/115. |
+| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored` | Final WO-MORPH-07C result: PASS, 116/116, including both adjudication VM tests. |
+| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts factory_adjudication_vm_ -- --ignored --nocapture --test-threads=1` | PASS, 2/2: lifecycle and phase-gated terminal MORPHFM. |
+| `cargo +1.95.0 fmt --all --check` | PASS after final source changes. |
 | `WO_MORPH_07_FIXTURES=/mnt/c/Users/timot/.codex-plus/worktrees/wo-morph-07/Morph/findings/WO-MORPH-07/transaction-fixtures-07b.json CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_maturity -- --ignored --nocapture` | PASS, 1/1; generated 13 packed CKB transactions. |
 
-Exact captured stdout/stderr is preserved in [`test-output-07b`](test-output-07b/): nine model results, 13 shared-library results, all 115 contract regression results, and the extended lifecycle measurements.
+Exact captured stdout/stderr for the historical 07B run remains in [`test-output-07b`](test-output-07b/). Final 07C test output and focused VM metrics are in [`test-output-07c`](test-output-07c/); trailing whitespace and blank EOF lines are normalized for review.
 
 The nine preserved WO-06C model tests passed individually:
 
@@ -76,11 +79,12 @@ fee wallet input, deployed pinned system lock/data scripts, a recoverable
 signature checked against the wallet key, and change returned to that same
 wallet. State-only adjudication transitions spend an independent 1,000 CKB
 fee cell, return 999.95 CKB, and pay 0.05 CKB (5,000,000 Shannons). Reduced
-withdrawal/child fixtures likewise authenticate their fee wallet; the child
-transaction separately funds its child carrier. Unauthorized fee signature,
-change amount/lock diversion, zero-fee adjudication, State-carrier diversion,
-and Vault input attempts are rejected. This qualifies the test fixture's lock
-authorization and conservation, not wallet operation on a production node.
+withdrawal/child and terminal MORPHFM fixtures authenticate their fee wallet;
+the terminal transaction separately funds its child carrier and leaves the
+Factory carrier refunded. Unauthorized fee signature, change amount/lock
+diversion, zero-fee adjudication, State-carrier diversion, and Vault input
+attempts are rejected. This qualifies test-wallet lock execution and
+conservation, not production-node fee policy or relay.
 
 Observed final CKB-VM lifecycle metrics (cycle counts vary slightly between
 runs due to test setup; the exact passing run is recorded in the test log):
@@ -160,29 +164,65 @@ SHA-256 hashes are from the successful pinned `make build-contracts` output.
 | `morph-state-type` | 200,912 | `dfc4c909893747481c31dec8a764bea06a0c4c108a61742127b720ccabdbc49f` |
 | `morph-vault-lock` | 101,040 | `1af2325880134f035f0b7dafb8fcba7423bdcf621146f39154fcae83c4757894` |
 
-## Remaining qualification work
+## WO-MORPH-07C final bounded qualification
 
-- Phase-bypass VM evidence currently verifies a fully signed MORPHFS metadata
-  update and an Alice ReducedRelease during OPEN. Runtime inspection enumerates
-  and phase-gates ReducedRights, ReducedDeposit, FullCustody, ReducedChild,
-  terminal MORPHFM, retained Factory activation, Vault-lock dispatch, and child
-  origin. Correctly signed, otherwise-valid forbidden-phase VM transactions
-  and permitted-phase positive controls are not yet present for every route.
-- Terminal MORPHFM does not bind each terminal payout or child allocation to a
-  selected rights record. The existing all-participant materialisation
-  signature authorizes its exact transaction against the consumed resolved
-  State OutPoint. That is a separate N-of-N cooperative redistribution path;
-  it is not a selected-rights settlement proof. No claim is made that omitted
-  or inconsistent terminal payouts are rejected as selected-right violations.
-  Adjudicated-right terminal settlement needs an explicit owner-to-payout
-  destination binding or must remain unavailable.
-- The corrected Model and VM tests exercise actual wallet locks in CKB-VM, but
-  node-level fee policy, relative-block acceptance timing, reorganization and
-  mempool races are outside this checkpoint.
+### Phase-gate results
+
+| Witness path | OPEN | CHALLENGING | RESOLVED control |
+| --- | --- | --- | --- |
+| MORPHFS metadata UPDATE | Fresh N-of-N signatures, exact transaction | Fresh N-of-N signatures, exact transaction | Unchanged-root update passes |
+| MORPHFS ACTIVATE | Bound-State attempt rejected | Bound-State attempt rejected | Initial and retained-Vault activation pass |
+| MORPHFR ReducedRelease | Alice signature, compact proofs and fee; rejected | Alice signature, compact proofs and fee; rejected | Alice withdraws 2,000 CKB |
+| MORPHFR ReducedRights | Signed valid proof and fee; rejected | Signed valid proof and fee; rejected | Positive rights-only control passes |
+| MORPHFR ReducedDeposit | Backed external deposit and signature; rejected | Backed external deposit and signature; rejected | Positive deposit control passes |
+| MORPHFR FullCustody | Full N-of-N candidate rejected | Full N-of-N candidate rejected | Full N-of-N cooperative control passes |
+| MORPHFR ReducedChild | Bob proof, child package, recovery auth and fee; rejected | Same valid child candidate rejected | Bob creates a 500 CKB child; private recovery passes |
+| MORPHFM terminal materialisation | Fresh N-of-N exact-body candidate rejected | Fresh N-of-N exact-body candidate rejected | Full terminal candidate passes; incomplete Charlie signature rejected |
+
+The reduced child candidates contain the actual Factory Vault inputs and child
+State/Vault outputs. The passing RESOLVED controls execute the Factory Type,
+Vault lock and child-origin validation paths. OPEN/CHALLENGING attempts reject
+at the phase gate; this report does not claim independent per-script error
+ordering beyond the observed transaction-level CKB-VM rejection.
+
+The terminal test also verifies that a prior RESOLVED exact-transaction witness
+fails when replayed against OPEN, and that a valid signed off-chain certificate
+cannot parse as a MORPHFM witness. All three Factory participants must sign the
+terminal intent. A transaction with Charlie's signature absent/zero is rejected
+by the VM. Thus no member can be forced into terminal cooperative
+redistribution through another member's signatures. Cooperative N-of-N payout
+choices are not checked against selected rights; **permissionless terminal
+settlement against those rights is unsupported and not implemented**. No
+counterexample to the requested cooperative authorization guarantee was
+observed.
+
+### Test and resource results
+
+- Pinned Rust `1.95.0`; formatting check passes.
+- Host-model tests: 9/9; shared script-library tests: 13/13.
+- Complete ignored contract regression suite: 116/116; the two adjudication VM
+  tests are `factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_maturity`
+  and `factory_adjudication_vm_phase_gates_cooperative_terminal_materialisation`.
+- Focused adjudication VM filter `factory_adjudication_vm_`: 2/2.
+- A passing resolved terminal MORPHFM measured 9,854,439 cycles, 3,578 packed
+  transaction bytes, 2,172 witness bytes, 2,152 MORPHFM frame bytes and a
+  5,000,000-Shannon fee. The output-0 carrier refund remains 100,000,000,000
+  Shannons; child State carrier is externally funded. Exact run metrics are in
+  `test-output-07c/adjudication-vm.txt`.
+- Existing State capacity measurements remain 456 CKB for the 306-byte State
+  and 529 CKB for the 379-byte versioned State. This checkpoint changes test
+  coverage and documentation only; no contract ELF or production source was
+  changed.
+
+### Remaining limitations
+
+- No permissionless terminal settlement against the selected rights root is
+  implemented. Terminal MORPHFM remains unanimous cooperative redistribution.
+- Relative-block timing, mempool races, reorganization and canonical node
+  behavior require WO-MORPH-08 and PM authorization.
 - A higher certificate can be withheld after signers exchange signatures.
-  Durable signer non-equivocation reservations are a host-model property here,
-  not an on-chain fair-exchange guarantee. No unconditional latest-state
-  guarantee is claimed.
-- Membership is fixed at three and the asset is native CKB. There is no
-  threshold signing, membership change, virtual channel, or production
-  deployment in this prototype.
+  Durable signer reservations are a host-model property; no fair-exchange or
+  unconditional latest-state guarantee is claimed.
+- Membership remains fixed at three and the asset is native CKB. Threshold
+  signing, membership changes and virtual channels remain out of scope.
+- No push, PR update or upstream publication occurred.
