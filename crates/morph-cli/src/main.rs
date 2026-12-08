@@ -609,6 +609,12 @@ enum DevnetCommand {
         #[command(subcommand)]
         command: devnet::factory_operator::FactoryCommand,
     },
+    /// WO-MORPH-08C research lifecycle preparation, verification, admission, and execution.
+    #[command(name = "wo-morph-08c")]
+    WoMorph08c {
+        #[command(subcommand)]
+        command: devnet::wo_morph_08c::CommandArgs,
+    },
     /// Scan canonical multi-asset State Cells and publish saved newer recovery evidence.
     MultiAssetWatch {
         #[arg(long, default_value = "target/riscv64imac-unknown-none-elf/release")]

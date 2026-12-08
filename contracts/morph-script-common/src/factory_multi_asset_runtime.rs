@@ -3,7 +3,7 @@
 use crate::factory_multi_asset::*;
 use crate::multi_asset::MultiAssetVaultManifest;
 use crate::multi_asset_runtime::verify_vault_manifest_set;
-use crate::{Result, ScriptError, blake2b256};
+use crate::{Result, ScriptError, blake2b256, verify_factory_signatures_for_digest};
 use alloc::vec::Vec;
 use ckb_std::ckb_constants::Source;
 use ckb_std::ckb_types::prelude::*;
@@ -137,6 +137,262 @@ fn validate_transaction_bounds(
     }
     Ok(())
 }
+
+fn phase_context_matches(
+    old: &FactoryMultiAssetStateHeader<'_>,
+    new: &FactoryMultiAssetStateHeader<'_>,
+) -> bool {
+    old.chain_id() == new.chain_id()
+        && old.factory_id() == new.factory_id()
+        && old.participants_commitment() == new.participants_commitment()
+        && old.access_manifest_root() == new.access_manifest_root()
+        && old.non_interference_digest() == new.non_interference_digest()
+        && old.challenge_policy_commitment() == new.challenge_policy_commitment()
+        && old.content_root() == new.content_root()
+        && old.outpoint_root() == new.outpoint_root()
+        && old.vault_count() == new.vault_count()
+        && old.vaults_are_bound()
+        && new.vaults_are_bound()
+}
+
+fn derive_factory_epoch_id(
+    old: &FactoryMultiAssetStateHeader<'_>,
+    witness: &FactoryAdjudicationWitness<'_>,
+    consumed_outpoint: &[u8],
+    state_lock_hash: &[u8],
+    factory_type_hash: &[u8],
+    carrier_capacity: u64,
+) -> [u8; 32] {
+    blake2b256(&[
+        b"CKB_MORPH_FACTORY_EPOCH_ID_V1",
+        consumed_outpoint,
+        old.chain_id(),
+        old.factory_id(),
+        factory_type_hash,
+        state_lock_hash,
+        old.participants_commitment(),
+        old.access_manifest_root(),
+        old.non_interference_digest(),
+        old.challenge_policy_commitment(),
+        old.state_root(),
+        old.content_root(),
+        old.outpoint_root(),
+        &(old.vault_count() as u16).to_le_bytes(),
+        &carrier_capacity.to_le_bytes(),
+        &witness.challenge_blocks().to_le_bytes(),
+        witness.manifest().as_bytes(),
+        witness.points(),
+    ])
+}
+
+fn validate_adjudication_fee_and_custody(
+    witness: &FactoryAdjudicationWitness<'_>,
+    transaction: &ckb_std::ckb_types::packed::Transaction,
+    state_lock_hash: &[u8],
+) -> Result<()> {
+    if transaction.raw().inputs().len() < 2 || transaction.raw().outputs().len() < 1 {
+        return Err(ScriptError::SponsorFeeMismatch);
+    }
+    let vault_lock_hash = witness.manifest().entry(0)?.lock_hash;
+    let mut external_inputs = 0u64;
+    let mut external_outputs = 0u64;
+    for index in 1..transaction.raw().inputs().len() {
+        let lock_hash = load_cell_lock_hash(index, Source::Input).map_err(encoding)?;
+        if lock_hash == state_lock_hash
+            || lock_hash == vault_lock_hash
+            || load_cell_type_hash(index, Source::Input)
+                .map_err(encoding)?
+                .is_some()
+            || !load_cell_data(index, Source::Input)
+                .map_err(encoding)?
+                .is_empty()
+        {
+            return Err(ScriptError::SponsorFeeMismatch);
+        }
+        external_inputs = external_inputs
+            .checked_add(load_cell_capacity(index, Source::Input).map_err(encoding)?)
+            .ok_or(ScriptError::SponsorFeeMismatch)?;
+    }
+    for index in 1..transaction.raw().outputs().len() {
+        let lock_hash = load_cell_lock_hash(index, Source::Output).map_err(encoding)?;
+        if lock_hash == state_lock_hash
+            || lock_hash == vault_lock_hash
+            || load_cell_type_hash(index, Source::Output)
+                .map_err(encoding)?
+                .is_some()
+            || !load_cell_data(index, Source::Output)
+                .map_err(encoding)?
+                .is_empty()
+        {
+            return Err(ScriptError::SponsorFeeMismatch);
+        }
+        let capacity = load_cell_capacity(index, Source::Output).map_err(encoding)?;
+        if capacity < load_cell_occupied_capacity(index, Source::Output).map_err(encoding)? {
+            return Err(ScriptError::SponsorFeeMismatch);
+        }
+        external_outputs = external_outputs
+            .checked_add(capacity)
+            .ok_or(ScriptError::SponsorFeeMismatch)?;
+    }
+    if external_inputs <= external_outputs {
+        return Err(ScriptError::SponsorFeeMismatch);
+    }
+    Ok(())
+}
+
+fn verify_adjudication(
+    raw: &[u8],
+    factory: &[u8],
+    type_hash: &[u8],
+    transaction: &ckb_std::ckb_types::packed::Transaction,
+) -> Result<()> {
+    let witness = FactoryAdjudicationWitness::parse(raw)?;
+    let old_outpoint = load_input_out_point(0, Source::Input).map_err(encoding)?;
+    if actual_state_index(Source::Input, type_hash)? != 0
+        || actual_state_index(Source::Output, type_hash)? != 0
+        || old_outpoint.as_slice() != witness.state_outpoint()
+        || (load_input(0, Source::Input)
+            .map_err(encoding)?
+            .since()
+            .unpack()
+            != 0u64
+            && witness.operation() != FACTORY_ADJUDICATION_MATURE)
+    {
+        return Err(ScriptError::FactoryMultiAssetPartitionMismatch);
+    }
+    let input_data = load_cell_data(0, Source::Input).map_err(encoding)?;
+    let output_data = load_cell_data(0, Source::Output).map_err(encoding)?;
+    let old = FactoryMultiAssetStateHeader::parse(&input_data)?;
+    let new = FactoryMultiAssetStateHeader::parse(&output_data)?;
+    let state_lock_hash = load_cell_lock_hash(0, Source::Input).map_err(encoding)?;
+    let state_capacity = load_cell_capacity(0, Source::Input).map_err(encoding)?;
+    if old.factory_id() != factory
+        || new.factory_id() != factory
+        || !new.is_phase_versioned()
+        || new.update_number()
+            != old
+                .update_number()
+                .checked_add(1)
+                .ok_or(ScriptError::NonMonotonicStateNumber)?
+        || !phase_context_matches(&old, &new)
+        || old.challenge_policy_commitment() != witness.policy_commitment().as_slice()
+        || new.challenge_policy_commitment() != old.challenge_policy_commitment()
+        || load_cell_capacity(0, Source::Output).map_err(encoding)? != state_capacity
+        || load_cell_lock_hash(0, Source::Output).map_err(encoding)? != state_lock_hash
+    {
+        return Err(ScriptError::FactoryMultiAssetPartitionMismatch);
+    }
+    check_state_lock(0, Source::Input, type_hash)?;
+    check_state_lock(0, Source::Output, type_hash)?;
+    witness.verify_custody(&old)?;
+    witness.verify_custody(&new)?;
+    validate_adjudication_fee_and_custody(&witness, transaction, &state_lock_hash)?;
+
+    let deployment_hash = type_hash;
+    let transaction_hash = load_tx_hash().map_err(encoding)?;
+    let state_since = load_input(0, Source::Input)
+        .map_err(encoding)?
+        .since()
+        .unpack();
+    match witness.operation() {
+        FACTORY_ADJUDICATION_OPEN => {
+            if old.phase() != FACTORY_PHASE_RESOLVED
+                || old.state_root() != new.state_root()
+                || new.phase() != FACTORY_PHASE_OPEN
+                || new.certificate_sequence() != 0
+                || new.opening_rights_root() != old.state_root()
+            {
+                return Err(ScriptError::FactoryMultiAssetPartitionMismatch);
+            }
+            let epoch = derive_factory_epoch_id(
+                &old,
+                &witness,
+                old_outpoint.as_slice(),
+                &state_lock_hash,
+                &deployment_hash,
+                state_capacity,
+            );
+            let signatures = witness
+                .signatures()
+                .ok_or(ScriptError::ParticipantWitnessMissing)?;
+            if signatures.participants_commitment().as_slice() != old.participants_commitment() {
+                return Err(ScriptError::ParticipantCommitmentMismatch);
+            }
+            witness.verify_allocation(old.state_root(), Some(signatures))?;
+            if new.epoch_id() != epoch {
+                return Err(ScriptError::FactoryMultiAssetPartitionMismatch);
+            }
+            let digest = witness.opening_digest(
+                &epoch,
+                &transaction_hash,
+                old_outpoint.as_slice(),
+                &state_lock_hash,
+                &deployment_hash,
+                state_capacity,
+            )?;
+            verify_factory_signatures_for_digest(&digest, signatures)?;
+        }
+        FACTORY_ADJUDICATION_FALLBACK => {
+            if old.phase() != FACTORY_PHASE_OPEN
+                || new.phase() != FACTORY_PHASE_CHALLENGING
+                || old.epoch_id() != new.epoch_id()
+                || new.certificate_sequence() != 0
+                || new.state_root() != old.opening_rights_root()
+                || new.opening_rights_root() != old.opening_rights_root()
+                || state_since != 0
+            {
+                return Err(ScriptError::FactoryMultiAssetPartitionMismatch);
+            }
+            witness.verify_allocation(old.opening_rights_root(), None)?;
+        }
+        FACTORY_ADJUDICATION_PUBLISH | FACTORY_ADJUDICATION_CORRECT => {
+            let opening = witness.operation() == FACTORY_ADJUDICATION_PUBLISH;
+            if (opening && old.phase() != FACTORY_PHASE_OPEN)
+                || (!opening && old.phase() != FACTORY_PHASE_CHALLENGING)
+                || new.phase() != FACTORY_PHASE_CHALLENGING
+                || old.epoch_id() != new.epoch_id()
+                || new.opening_rights_root() != old.opening_rights_root()
+                || new.certificate_sequence() <= old.certificate_sequence()
+                || (opening && new.certificate_sequence() == 0)
+                || state_since != 0
+            {
+                return Err(ScriptError::FactoryMultiAssetPartitionMismatch);
+            }
+            let signatures = witness
+                .signatures()
+                .ok_or(ScriptError::ParticipantWitnessMissing)?;
+            witness.verify_allocation(new.state_root(), Some(signatures))?;
+            if signatures.participants_commitment().as_slice() != old.participants_commitment() {
+                return Err(ScriptError::ParticipantCommitmentMismatch);
+            }
+            let digest = witness.certificate_digest(
+                &old,
+                old.epoch_id(),
+                new.certificate_sequence(),
+                &deployment_hash,
+            )?;
+            witness.verify_certificate_signatures(&digest, old.participants_commitment())?;
+        }
+        FACTORY_ADJUDICATION_MATURE => {
+            if old.phase() != FACTORY_PHASE_CHALLENGING
+                || new.phase() != FACTORY_PHASE_RESOLVED
+                || old.epoch_id() != new.epoch_id()
+                || old.certificate_sequence() != new.certificate_sequence()
+                || new.certificate_sequence() != old.certificate_sequence()
+                || old.state_root() != new.state_root()
+                || new.opening_rights_root() != old.opening_rights_root()
+            {
+                return Err(ScriptError::FactoryMultiAssetPartitionMismatch);
+            }
+            let required = crate::relative_block_since(witness.challenge_blocks())?;
+            crate::validate_relative_block_since(state_since, required)?;
+            witness.verify_allocation(old.state_root(), None)?;
+        }
+        _ => return Err(ScriptError::FactoryMultiAssetPartitionMismatch),
+    }
+    Ok(())
+}
+
 pub fn validate_type() -> Result<()> {
     let transaction = load_transaction().map_err(encoding)?;
     validate_transaction_bounds(&transaction)?;
@@ -162,6 +418,15 @@ pub fn validate_type() -> Result<()> {
     }
     if witness.output_type().to_opt().is_some() {
         return bad();
+    }
+    if let Some(data) = witness.input_type().to_opt() {
+        let frame = data.raw_data();
+        if frame.starts_with(FACTORY_ADJUDICATION_MAGIC) {
+            if old.is_none() || new.is_none() {
+                return bad();
+            }
+            return verify_adjudication(&frame, factory, &type_hash, &transaction);
+        }
     }
     let raw = state_evidence()?;
     let proof = FactoryMultiAssetStateWitness::parse(&raw)?;
@@ -197,7 +462,11 @@ pub fn validate_type() -> Result<()> {
         (Some(before), Some(after)) => {
             let old = FactoryMultiAssetStateHeader::parse(before)?;
             let new = FactoryMultiAssetStateHeader::parse(after)?;
-            if old.factory_id() != factory || !old.same_identity(&new) {
+            if old.factory_id() != factory
+                || !old.same_identity(&new)
+                || old.phase() != FACTORY_PHASE_RESOLVED
+                || new.phase() != FACTORY_PHASE_RESOLVED
+            {
                 return bad();
             }
             proof.validate_header(&new)?;
@@ -257,7 +526,12 @@ pub fn validate_type() -> Result<()> {
             } else {
                 if proof.kind() != FACTORY_STATE_WITNESS_UPDATE
                     || !old.same_custody(&new)
-                    || new.update_number() <= old.update_number()
+                    || (old.is_phase_versioned() && old.state_root() != new.state_root())
+                    || new.update_number()
+                        != old
+                            .update_number()
+                            .checked_add(1)
+                            .ok_or(ScriptError::NonMonotonicStateNumber)?
                 {
                     return bad();
                 }
@@ -299,6 +573,7 @@ fn authenticate_source(intent: &FactoryMaterialisationSource, type_hash: &[u8]) 
     let data = load_cell_data(0, Source::Input).map_err(encoding)?;
     let old = FactoryMultiAssetStateHeader::parse(&data)?;
     if !old.vaults_are_bound()
+        || old.phase() != FACTORY_PHASE_RESOLVED
         || old.chain_id() != intent.chain_id()
         || old.factory_id() != intent.factory_id()
         || old.participants_commitment() != intent.participants_commitment()
@@ -328,7 +603,7 @@ fn verify_materialisation(
     let old_data = authenticate_source(&intent.source_context(), type_hash)?;
     let old = FactoryMultiAssetStateHeader::parse(&old_data)?;
     proof.verify()?;
-    verify_materialisation_cells(intent, &old, type_hash, tx)
+    verify_materialisation_cells(intent, &old, type_hash, tx, true)
 }
 
 fn verify_materialisation_cells(
@@ -336,6 +611,7 @@ fn verify_materialisation_cells(
     old: &FactoryMultiAssetStateHeader,
     type_hash: &[u8],
     tx: &ckb_std::ckb_types::packed::Transaction,
+    enforce_selected_rights_root: bool,
 ) -> Result<()> {
     let inputs = tx.raw().inputs().len();
     let outputs = tx.raw().outputs().len();
@@ -368,6 +644,9 @@ fn verify_materialisation_cells(
         let data = load_cell_data(0, Source::Output).map_err(encoding)?;
         let new = FactoryMultiAssetStateHeader::parse(&data)?;
         if !old.same_identity(&new)
+            || (enforce_selected_rights_root
+                && old.is_phase_versioned()
+                && new.state_root() != old.state_root())
             || new.update_number()
                 != old
                     .update_number()
@@ -597,6 +876,7 @@ pub fn verify_child_creation<'a>(
     let parent_args = parent_type.args().raw_data();
     if parse_factory_multi_asset_type_args(&parent_args)? != parent.factory_id()
         || !parent.vaults_are_bound()
+        || parent.phase() != FACTORY_PHASE_RESOLVED
     {
         return bad();
     }
@@ -640,11 +920,33 @@ pub fn verify_child_creation<'a>(
     Ok(child)
 }
 
+fn reduced_proof_state_matches(
+    actual: &FactoryMultiAssetStateHeader<'_>,
+    signed: &FactoryMultiAssetStateHeader<'_>,
+    context: Option<&[u8]>,
+    context_offset: usize,
+) -> bool {
+    match context {
+        Some(context) => {
+            actual.is_phase_versioned()
+                && actual.phase() == FACTORY_PHASE_RESOLVED
+                && actual.as_bytes()[2..FACTORY_MULTI_ASSET_STATE_HEADER_LEN]
+                    == signed.as_bytes()[2..FACTORY_MULTI_ASSET_STATE_HEADER_LEN]
+                && actual.as_bytes()[306..379] == context[context_offset..context_offset + 73]
+        }
+        None => !actual.is_phase_versioned() && actual.as_bytes() == signed.as_bytes(),
+    }
+}
+
 fn authenticate_reduced_source(
     proof: &FactoryReducedReleaseWitness,
     type_hash: &[u8],
 ) -> Result<()> {
-    if actual_state_index(Source::Input, type_hash)? != 0
+    let actual_before_data = load_cell_data(0, Source::Input).map_err(encoding)?;
+    let actual_before = FactoryMultiAssetStateHeader::parse(&actual_before_data)?;
+    if actual_before.phase() != FACTORY_PHASE_RESOLVED
+        || !reduced_proof_state_matches(&actual_before, proof.before(), proof.phase_context(), 0)
+        || actual_state_index(Source::Input, type_hash)? != 0
         || load_input_out_point(0, Source::Input)
             .map_err(encoding)?
             .as_slice()
@@ -654,10 +956,6 @@ fn authenticate_reduced_source(
             .since()
             .unpack()
             != 0u64
-        || load_cell_data(0, Source::Input)
-            .map_err(encoding)?
-            .as_slice()
-            != proof.before().as_bytes()
         || load_cell_capacity(0, Source::Input).map_err(encoding)? != proof.carrier_capacity()
     {
         return bad();
@@ -682,12 +980,12 @@ fn verify_reduced_release(
 ) -> Result<()> {
     let proof = FactoryReducedReleaseWitness::parse(raw)?;
     authenticate_reduced_source(&proof, type_hash)?;
+    let actual_after_data = load_cell_data(0, Source::Output).map_err(encoding)?;
+    let actual_after = FactoryMultiAssetStateHeader::parse(&actual_after_data)?;
     if load_tx_hash().map_err(encoding)?.as_slice() != proof.transaction_hash()
         || actual_state_index(Source::Output, type_hash)? != 0
-        || load_cell_data(0, Source::Output)
-            .map_err(encoding)?
-            .as_slice()
-            != proof.after().as_bytes()
+        || actual_after.phase() != FACTORY_PHASE_RESOLVED
+        || !reduced_proof_state_matches(&actual_after, proof.after(), proof.phase_context(), 73)
         || load_cell_capacity(0, Source::Output).map_err(encoding)? != proof.carrier_capacity()
         || load_cell_lock_hash(0, Source::Input).map_err(encoding)?
             != load_cell_lock_hash(0, Source::Output).map_err(encoding)?
@@ -697,7 +995,9 @@ fn verify_reduced_release(
     check_state_lock(0, Source::Output, type_hash)?;
     proof.verify()?;
     if let Some(intent) = proof.child_intent() {
-        return verify_materialisation_cells(intent, proof.before(), type_hash, tx);
+        let actual_before_data = load_cell_data(0, Source::Input).map_err(encoding)?;
+        let actual_before = FactoryMultiAssetStateHeader::parse(&actual_before_data)?;
+        return verify_materialisation_cells(intent, &actual_before, type_hash, tx, false);
     }
     if !proof.operation().moves_custody() {
         no_vault_inputs(proof.source())?;

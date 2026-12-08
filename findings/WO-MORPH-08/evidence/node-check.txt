@@ -1,0 +1,11 @@
+rpc_url=http://127.0.0.1:28414
+chain=ckb_dev
+initial_block_download=true
+node_active=true
+node_id=QmVrpMrcm8Auvr9Code5tSVhBjPGaoewYnF2ZRmUDEXRmh
+connections=0
+tip_number=0
+tip_hash=0x9ecdcb54fbcc491b5e4a603a13d4a46838f3e72cde04949c8e4ec79241207b2a
+tip_parent_hash=0x0000000000000000000000000000000000000000000000000000000000000000
+tip_epoch=0x0
+tip_timestamp=0

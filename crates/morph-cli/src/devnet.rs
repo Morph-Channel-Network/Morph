@@ -47,6 +47,8 @@ use crate::publication::{
     verify_initial_fee_convergence,
 };
 use crate::rpc::CkbRpcClient;
+#[path = "../../../findings/WO-MORPH-08C/resolved_validation.rs"]
+mod wo_morph_08c_resolved_validation;
 #[cfg(feature = "devnet")]
 use crate::watch_alert::append_watchtower_alert;
 use crate::watch_alert::{WatchAlertEvent, WatchAlertSeverity, WatchtowerAlert};
@@ -88,6 +90,8 @@ pub(crate) mod shadow_observer;
 pub(crate) mod shadow_service;
 #[cfg(feature = "devnet")]
 mod typed_conditional_acceptance;
+#[cfg(feature = "devnet")]
+pub mod wo_morph_08c;
 pub const DEFAULT_SPONSOR_MIN_STATE_NUMBER: u64 = 1;
 pub const DEFAULT_SPONSOR_MAX_STATE_NUMBER: u64 = 1 << 20;
 const CONTRACTS: [(&str, &str); 8] = [
@@ -903,6 +907,95 @@ fn send_preflighted_and_mine(
         metrics,
         mined_blocks: Vec::new(),
     })
+}
+
+/// WO-MORPH-08-only native harness helper. The isolated dev chain creates
+/// several mature coinbase cells, while contract deployment needs one larger
+/// owner cell. This spends only owner-controlled, mature, plain CKB cells.
+#[cfg(all(test, feature = "devnet"))]
+mod wo_morph_08_native_harness {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires the isolated WO-MORPH-08 CKB devnet and test key files"]
+    fn consolidate_mature_operator_cells_for_contract_deployment() -> Result<()> {
+        let rpc = CkbRpcClient::new(std::env::var("WO_MORPH_08_RPC_URL")?)?;
+        let key_path = std::env::var("WO_MORPH_08_OWNER_KEY_FILE")?;
+        let key_text = fs::read_to_string(key_path)?;
+        let key = parse_privkey(key_text.trim()).context("invalid WO-08 operator key")?;
+        let owner_lock = secp256k1_lock(&key)?;
+        let tip = rpc.tip_header()?.number_value()?;
+        let mature_through = tip.saturating_sub(40);
+        let mut cells = Vec::new();
+
+        for number in 0..=mature_through {
+            let Some(block) = rpc.block_by_number(number)? else {
+                continue;
+            };
+            for transaction in block.transactions {
+                for (index, output) in transaction.inner.outputs.iter().enumerate() {
+                    let output: CellOutput = output.clone().into();
+                    if output.lock() != owner_lock || output.type_().to_opt().is_some() {
+                        continue;
+                    }
+                    let point = OutPoint::new(transaction.hash.pack(), index as u32);
+                    let live = rpc.canonical_live_cell(point.clone().into(), false)?;
+                    if live.status != "live" {
+                        continue;
+                    }
+                    let details = load_canonical_live_cell(&rpc, point.clone())?;
+                    if !details.data.is_empty() {
+                        continue;
+                    }
+                    cells.push((point, details.capacity));
+                }
+            }
+        }
+
+        cells.sort_by(|left, right| left.0.as_slice().cmp(right.0.as_slice()));
+        ensure!(
+            !cells.is_empty() && cells.len() <= 64,
+            "WO-08 needs 1..=64 mature operator cells; found {}",
+            cells.len()
+        );
+        let total = cells.iter().try_fold(0u64, |sum, (_, capacity)| {
+            sum.checked_add(*capacity)
+                .ok_or_else(|| anyhow!("operator cell capacity overflow"))
+        })?;
+        const FEE: u64 = 1_000_000_000;
+        ensure!(
+            total > 76_566_400_000_000 + FEE,
+            "mature operator cells cannot cover the 765,664 CKB script deployment and fee: {}",
+            total
+        );
+        let change = total
+            .checked_sub(FEE)
+            .ok_or_else(|| anyhow!("operator consolidation fee underflow"))?;
+        ensure_change_capacity(&owner_lock, change)?;
+
+        let mut builder = TransactionBuilder::default().cell_dep(find_secp256k1_cell_dep(&rpc)?);
+        for (point, _) in &cells {
+            builder = builder.input(CellInput::new(point.clone(), 0));
+        }
+        let input_count = cells.len();
+        let transaction = builder
+            .output(
+                CellOutput::new_builder()
+                    .capacity(change)
+                    .lock(owner_lock)
+                    .build(),
+            )
+            .output_data(Bytes::new().pack())
+            .build();
+        let input_indices = (0..input_count).collect::<Vec<_>>();
+        let signed = multi_asset::sign_group(transaction, &key, &input_indices)?;
+        let report = send_and_mine(&rpc, signed, 4)?;
+        println!(
+            "WO08 operator consolidation tx={} included_height={:?} input_cells={} input_capacity_shannons={} output_capacity_shannons={} fee_shannons={FEE}",
+            report.tx_hash, report.block_number, input_count, total, change
+        );
+        Ok(())
+    }
 }
 
 fn transaction_confirmations(rpc: &CkbRpcClient, report: &SentTransactionReport) -> Result<u64> {
@@ -1967,6 +2060,27 @@ pub(crate) fn load_canonical_live_cell(
 ) -> Result<LiveCellDetails> {
     let live = rpc.canonical_live_cell(out_point.clone().into(), true)?;
     live_cell_details(out_point, live)
+}
+
+/// Apply the research lifecycle's relative-block check using only canonical
+/// inclusion heights obtained from the existing CKB RPC client.
+pub(crate) fn verify_native_lifecycle_maturity(
+    rpc: &CkbRpcClient,
+    tx: &ckb_types::core::TransactionView,
+    candidate_height: u64,
+) -> Result<()> {
+    let mut heights = std::collections::HashMap::new();
+    for input in tx.inputs().into_iter() {
+        let point = input.previous_output();
+        let tx_hash = H256::from_slice(point.tx_hash().as_slice()).map_err(anyhow::Error::msg)?;
+        heights.insert(point, rpc.canonical_confirmation_height(tx_hash)?);
+    }
+    wo_morph_08c_resolved_validation::verify_relative_block_maturity(
+        tx,
+        candidate_height,
+        |point| heights.get(point).copied().flatten(),
+    )
+    .map_err(anyhow::Error::msg)
 }
 
 fn live_cell_details(

@@ -1,0 +1,3 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.40s
+     Running `$CARGO_TARGET_DIR/debug/morph-cli devnet --devnet-only --rpc-url 'http://127.0.0.1:28414' factory smoke --store-dir <private-test-store> --contracts-dir <linux-native-checkout>/target/riscv64imac-unknown-none-elf/release --private-key-file <external-owner-key-file> --alice-private-key-file <external-member-key-file> --bob-private-key-file <external-member-key-file> --fee 100000 --mine-blocks 32`
+Error: pre-production envelope expired at review_by; release owner review is required

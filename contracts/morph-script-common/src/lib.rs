@@ -906,7 +906,7 @@ pub const fn factory_signature_witness_len(participant_count: u8) -> usize {
     FACTORY_SIGNATURE_HEADER_LEN + participant_count as usize * FACTORY_SIGNATURE_ENTRY_LEN
 }
 
-fn verify_factory_signatures_for_digest(
+pub fn verify_factory_signatures_for_digest(
     digest: &[u8; BYTE32_LEN],
     witness: &FactorySignatureWitness,
 ) -> Result<()> {
@@ -1212,6 +1212,58 @@ fn factory_right_node_hash(depth: usize, left: &[u8], right: &[u8]) -> [u8; 32] 
         left,
         right,
     ])
+}
+
+/// Recompute the canonical Morph sparse-rights root from complete bounded data.
+/// This uses the same key, leaf, node, and empty-subtree primitives as localized
+/// proofs; callers must still validate the permitted identities and backing.
+pub fn factory_rights_sparse_root(raw_rights: &[u8]) -> Result<[u8; 32]> {
+    if raw_rights.is_empty()
+        || raw_rights.len() % FACTORY_RIGHT_LEN != 0
+        || raw_rights.len() / FACTORY_RIGHT_LEN > FACTORY_MAX_PARTICIPANTS as usize
+    {
+        return Err(ScriptError::FactoryReducedProofEncoding);
+    }
+    let count = raw_rights.len() / FACTORY_RIGHT_LEN;
+    let mut leaves = [([0u8; 32], [0u8; 32]); FACTORY_MAX_PARTICIPANTS as usize];
+    for (index, slot) in leaves.iter_mut().take(count).enumerate() {
+        let right = FactoryRight::parse(
+            &raw_rights[index * FACTORY_RIGHT_LEN..(index + 1) * FACTORY_RIGHT_LEN],
+        )?;
+        *slot = (factory_right_key(&right), factory_right_leaf_hash(&right));
+    }
+    for i in 1..count {
+        let mut j = i;
+        while j > 0 && leaves[j - 1].0 > leaves[j].0 {
+            leaves.swap(j - 1, j);
+            j -= 1;
+        }
+    }
+    for i in 1..count {
+        if leaves[i - 1].0 == leaves[i].0 {
+            return Err(ScriptError::FactoryReducedProofMismatch);
+        }
+    }
+    fn subtree(
+        entries: &[([u8; 32], [u8; 32])],
+        depth: usize,
+        empty: &[[u8; 32]; FACTORY_SPARSE_MERKLE_DEPTH + 1],
+    ) -> [u8; 32] {
+        if entries.is_empty() {
+            return empty[FACTORY_SPARSE_MERKLE_DEPTH - depth];
+        }
+        if depth == FACTORY_SPARSE_MERKLE_DEPTH {
+            return entries[0].1;
+        }
+        let mut split = 0;
+        while split < entries.len() && !factory_key_bit(&entries[split].0, depth) {
+            split += 1;
+        }
+        let left = subtree(&entries[..split], depth + 1, empty);
+        let right = subtree(&entries[split..], depth + 1, empty);
+        factory_right_node_hash(depth, &left, &right)
+    }
+    Ok(subtree(&leaves[..count], 0, factory_sparse_empty_hashes()))
 }
 
 fn factory_key_bit(key: &[u8; 32], depth: usize) -> bool {

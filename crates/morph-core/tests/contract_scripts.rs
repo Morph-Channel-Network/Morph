@@ -22,6 +22,24 @@ use std::path::PathBuf;
 #[path = "contract_scripts/multi_asset.rs"]
 mod multi_asset;
 
+#[path = "../../../findings/WO-MORPH-08C/construction_context.rs"]
+#[allow(dead_code)]
+mod construction_context;
+pub(crate) use construction_context::SeedContext;
+use construction_context::{BuildContext, OfflineContext};
+
+pub(crate) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> serde_json::Value {
+    multi_asset::produce_wo_morph_08c(seed, supplied)
+}
+
+fn fixture_context() -> Context {
+    if std::env::var_os("WO_MORPH_DETERMINISTIC_CELLS").is_some() {
+        Context::new_with_deterministic_rng()
+    } else {
+        Context::default()
+    }
+}
+
 const MAX_CYCLES: u64 = 50_000_000;
 const CELL_CAPACITY: u64 = 100_000_000_000;
 const ALICE_CAPACITY: u64 = 60_000_000_000;
@@ -53,12 +71,45 @@ fn contract_bin(name: &str) -> Bytes {
         .into()
 }
 
-fn deploy_always_success(context: &mut Context) -> ckb_testtool::ckb_types::packed::Script {
+// Deterministic synthetic cells are opt-in and are never chain funding evidence.
+fn test_research_cell(
+    context: &mut Context,
+    cell: CellOutput,
+    data: Bytes,
+) -> ckb_testtool::ckb_types::packed::OutPoint {
+    if std::env::var_os("WO_MORPH_DETERMINISTIC_CELLS").is_none() {
+        return context.create_cell(cell, data);
+    }
+    let mut nonce = context.cells.len() as u64;
+    loop {
+        let hash = blake2b256(&[b"WO_MORPH_SYNTHETIC_CELL_V1", &nonce.to_le_bytes()]);
+        let point = ckb_testtool::ckb_types::packed::OutPoint::new_builder()
+            .tx_hash(hash.pack())
+            .build();
+        if !context.cells.contains_key(&point) {
+            context.create_cell_with_out_point(point.clone(), cell, data);
+            return point;
+        }
+        nonce = nonce.checked_add(1).unwrap();
+    }
+}
+
+fn research_cell<C: BuildContext>(
+    context: &mut C,
+    cell: CellOutput,
+    data: Bytes,
+) -> ckb_types::packed::OutPoint {
+    context.funding_cell(cell, data)
+}
+
+fn deploy_always_success<C: BuildContext>(
+    context: &mut C,
+) -> ckb_testtool::ckb_types::packed::Script {
     deploy_always_success_with_args(context, Bytes::new())
 }
 
-fn deploy_always_success_with_args(
-    context: &mut Context,
+fn deploy_always_success_with_args<C: BuildContext>(
+    context: &mut C,
     args: Bytes,
 ) -> ckb_testtool::ckb_types::packed::Script {
     let out_point = context.deploy_cell(ALWAYS_SUCCESS.clone());
@@ -67,8 +118,8 @@ fn deploy_always_success_with_args(
         .expect("always-success script")
 }
 
-fn deploy_contract(
-    context: &mut Context,
+fn deploy_contract<C: BuildContext>(
+    context: &mut C,
     name: &str,
     args: Vec<u8>,
 ) -> ckb_testtool::ckb_types::packed::Script {

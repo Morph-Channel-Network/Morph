@@ -407,6 +407,23 @@ pub(crate) fn verify_admission_identity(
     envelope_path: &Path,
     contracts_dir: &Path,
 ) -> Result<morph_core::Bytes32> {
+    admission_identity(envelope_path, contracts_dir, true)
+}
+
+/// Compute the same policy and manifest identity for a review request without
+/// treating an expired envelope as authorization to execute it.
+pub(crate) fn review_admission_identity(
+    envelope_path: &Path,
+    contracts_dir: &Path,
+) -> Result<morph_core::Bytes32> {
+    admission_identity(envelope_path, contracts_dir, false)
+}
+
+fn admission_identity(
+    envelope_path: &Path,
+    contracts_dir: &Path,
+    require_current_authorization: bool,
+) -> Result<morph_core::Bytes32> {
     let envelope_bytes = fs::read(envelope_path).context("cannot read admission envelope")?;
     ensure!(
         envelope_bytes.len() <= 1024 * 1024,
@@ -414,7 +431,9 @@ pub(crate) fn verify_admission_identity(
     );
     let envelope: PreproductionEnvelope =
         serde_json::from_slice(&envelope_bytes).context("invalid admission envelope")?;
-    envelope.validate()?;
+    if require_current_authorization {
+        envelope.validate()?;
+    }
     let manifest_path = envelope_path.with_file_name("contracts.json");
     crate::release::verify_contract_manifest(&manifest_path, contracts_dir)?;
     let manifest_bytes =

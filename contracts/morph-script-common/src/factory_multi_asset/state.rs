@@ -7,6 +7,10 @@ use crate::{
     write_u16, write_u64,
 };
 pub const FACTORY_MULTI_ASSET_STATE_HEADER_LEN: usize = 306;
+pub const FACTORY_MULTI_ASSET_PHASE_STATE_HEADER_LEN: usize = 379;
+pub const FACTORY_PHASE_RESOLVED: u8 = 1;
+pub const FACTORY_PHASE_OPEN: u8 = 2;
+pub const FACTORY_PHASE_CHALLENGING: u8 = 3;
 pub const FACTORY_MULTI_ASSET_STATE_LAYOUT_VERSION: u16 = 2;
 pub const FACTORY_MULTI_ASSET_STATE_DOMAIN: &[u8] = b"CKB_MORPH_FACTORY_MULTI_ASSET_STATE_V1";
 pub const FACTORY_MULTI_ASSET_UPDATE_DOMAIN: &[u8] = b"CKB_MORPH_FACTORY_MULTI_ASSET_UPDATE_V1";
@@ -60,12 +64,19 @@ pub struct FactoryMultiAssetStateHeader<'a> {
 }
 impl<'a> FactoryMultiAssetStateHeader<'a> {
     pub fn parse(raw: &'a [u8]) -> Result<Self> {
-        if raw.len() != 306
-            || read_u16(raw, 0) != 1
+        if !((raw.len() == FACTORY_MULTI_ASSET_STATE_HEADER_LEN && read_u16(raw, 0) == 1)
+            || (raw.len() == FACTORY_MULTI_ASSET_PHASE_STATE_HEADER_LEN && read_u16(raw, 0) == 3))
             || read_u16(raw, 34) != 1
             || read_u16(raw, 236) != 2
             || read_u16(raw, 304) != 0
             || !(1..=8).contains(&read_u16(raw, 302))
+        {
+            return mismatch();
+        }
+        if raw.len() == FACTORY_MULTI_ASSET_PHASE_STATE_HEADER_LEN
+            && (!(FACTORY_PHASE_RESOLVED..=FACTORY_PHASE_CHALLENGING).contains(&raw[306])
+                || raw[307..339] == [0; 32]
+                || raw[347..379] == [0; 32])
         {
             return mismatch();
         }
@@ -86,6 +97,60 @@ impl<'a> FactoryMultiAssetStateHeader<'a> {
     }
     pub fn as_bytes(&self) -> &'a [u8] {
         self.raw
+    }
+    pub fn is_phase_versioned(&self) -> bool {
+        self.raw.len() == FACTORY_MULTI_ASSET_PHASE_STATE_HEADER_LEN
+    }
+    pub fn phase(&self) -> u8 {
+        if self.is_phase_versioned() {
+            self.raw[306]
+        } else {
+            FACTORY_PHASE_RESOLVED
+        }
+    }
+    pub fn epoch_id(&self) -> &'a [u8] {
+        if self.is_phase_versioned() {
+            &self.raw[307..339]
+        } else {
+            &self.raw[0..0]
+        }
+    }
+    pub fn certificate_sequence(&self) -> u64 {
+        if self.is_phase_versioned() {
+            read_u64(self.raw, 339)
+        } else {
+            0
+        }
+    }
+    pub fn opening_rights_root(&self) -> &'a [u8] {
+        if self.is_phase_versioned() {
+            &self.raw[347..379]
+        } else {
+            self.state_root()
+        }
+    }
+    pub fn phase_fields(
+        &self,
+        phase: u8,
+        epoch_id: &[u8; 32],
+        sequence: u64,
+        opening_rights_root: &[u8; 32],
+    ) -> Result<alloc::vec::Vec<u8>> {
+        if !(FACTORY_PHASE_RESOLVED..=FACTORY_PHASE_CHALLENGING).contains(&phase)
+            || *epoch_id == [0; 32]
+            || *opening_rights_root == [0; 32]
+        {
+            return mismatch();
+        }
+        let mut raw = alloc::vec::Vec::with_capacity(FACTORY_MULTI_ASSET_PHASE_STATE_HEADER_LEN);
+        raw.extend_from_slice(&self.raw[..FACTORY_MULTI_ASSET_STATE_HEADER_LEN]);
+        write_u16(&mut raw, 0, 3);
+        raw.push(phase);
+        raw.extend_from_slice(epoch_id);
+        raw.extend_from_slice(&sequence.to_le_bytes());
+        raw.extend_from_slice(opening_rights_root);
+        FactoryMultiAssetStateHeader::parse(&raw)?;
+        Ok(raw)
     }
     pub fn chain_id(&self) -> &'a [u8] {
         &self.raw[2..34]
@@ -145,18 +210,32 @@ impl<'a> FactoryMultiAssetStateHeader<'a> {
         self.outpoint_root() != [0; 32]
     }
     pub fn same_identity(&self, next: &Self) -> bool {
-        self.raw[..68] == next.raw[..68]
+        self.raw[..2] == next.raw[..2]
+            && self.raw[..68] == next.raw[..68]
             && self.raw[108..140] == next.raw[108..140]
             && self.raw[204..238] == next.raw[204..238]
+            && self.raw.get(306..).unwrap_or(&[]) == next.raw.get(306..).unwrap_or(&[])
     }
     pub fn is_activation_to(&self, next: &Self) -> bool {
-        !self.vaults_are_bound()
-            && next.vaults_are_bound()
-            && self.raw[..270] == next.raw[..270]
-            && self.raw[302..] == next.raw[302..]
+        if self.vaults_are_bound()
+            || !next.vaults_are_bound()
+            || self.is_phase_versioned() != next.is_phase_versioned()
+        {
+            return false;
+        }
+        if self.is_phase_versioned() {
+            self.update_number().checked_add(1) == Some(next.update_number())
+                && self.raw[..68] == next.raw[..68]
+                && self.raw[76..270] == next.raw[76..270]
+                && self.raw[302..306] == next.raw[302..306]
+                && self.raw[306..] == next.raw[306..]
+        } else {
+            self.raw[..270] == next.raw[..270] && self.raw[302..] == next.raw[302..]
+        }
     }
     pub fn same_custody(&self, next: &Self) -> bool {
-        self.raw[238..] == next.raw[238..]
+        self.raw[238..FACTORY_MULTI_ASSET_STATE_HEADER_LEN]
+            == next.raw[238..FACTORY_MULTI_ASSET_STATE_HEADER_LEN]
     }
     /// Header commitment used inside role-specific exact-transaction domains;
     /// this digest alone is not accepted as a Factory update authorization.
@@ -164,7 +243,11 @@ impl<'a> FactoryMultiAssetStateHeader<'a> {
         blake2b256(&[FACTORY_MULTI_ASSET_STATE_DOMAIN, self.raw])
     }
     pub fn root_funding_signing_digest(&self, transaction: &[u8; 32]) -> Result<[u8; 32]> {
-        if self.update_number() != 0 || self.vaults_are_bound() || *transaction == [0; 32] {
+        if self.is_phase_versioned()
+            || self.update_number() != 0
+            || self.vaults_are_bound()
+            || *transaction == [0; 32]
+        {
             return mismatch();
         }
         Ok(blake2b256(&[

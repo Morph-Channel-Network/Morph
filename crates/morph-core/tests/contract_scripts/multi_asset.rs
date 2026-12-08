@@ -9,8 +9,8 @@ use morph_core::{
 };
 use morph_script_common::multi_asset as wire;
 
-struct Fixture {
-    context: Context,
+struct Fixture<C = Context> {
+    context: C,
     package: MultiAssetRecoveryPackage,
     state_type: ckb_testtool::ckb_types::packed::Script,
     state_lock: ckb_testtool::ckb_types::packed::Script,
@@ -32,7 +32,7 @@ fn point(tx: &TransactionView, index: usize) -> ckb_testtool::ckb_types::packed:
         .build()
 }
 
-fn materialise(context: &mut Context, tx: &TransactionView) {
+fn materialise<C: BuildContext>(context: &mut C, tx: &TransactionView) {
     for (index, (output, data)) in tx.outputs().into_iter().zip(tx.outputs_data()).enumerate() {
         context.create_cell_with_out_point(point(tx, index), output, data.raw_data());
     }
@@ -129,6 +129,26 @@ fn build_initial_profile_with_types(
     conditional: bool,
     permissive_types: bool,
 ) -> Fixture {
+    build_initial_profile_with_context(
+        fixture_context(),
+        typed_count,
+        one_sided,
+        plain,
+        maximum_scripts,
+        conditional,
+        permissive_types,
+    )
+}
+
+fn build_initial_profile_with_context<C: BuildContext>(
+    mut context: C,
+    typed_count: usize,
+    one_sided: bool,
+    plain: bool,
+    maximum_scripts: bool,
+    conditional: bool,
+    permissive_types: bool,
+) -> Fixture<C> {
     let reserve = if maximum_scripts {
         240_000_000_000u64
     } else {
@@ -136,7 +156,6 @@ fn build_initial_profile_with_types(
     };
     let capacity = reserve + 10_000_000_000;
     let lock_args = if maximum_scripts { 459 } else { 1 };
-    let mut context = Context::default();
     let wallet = deploy_always_success_with_args(&mut context, Bytes::from(vec![99]));
     let mut locks = [
         deploy_always_success_with_args(&mut context, Bytes::from(vec![1; lock_args])),
@@ -144,7 +163,8 @@ fn build_initial_profile_with_types(
     ];
     locks.sort_by_key(|lock| lock.calc_script_hash());
     let carrier_capacity = CELL_CAPACITY;
-    let funding_wallet = context.create_cell(
+    let funding_wallet = research_cell(
+        &mut context,
         CellOutput::new_builder()
             .capacity(carrier_capacity + if plain { capacity } else { 0 } + 10_000)
             .lock(wallet.clone())
@@ -249,7 +269,7 @@ fn build_initial_profile_with_types(
         state: MultiAssetState {
             header: morph_core::MultiAssetHeader {
                 protocol_version: 1,
-                chain_id: [1; 32],
+                chain_id: context.chain_id(),
                 signature_scheme_id: 1,
                 channel_id: [2; 32],
                 funding_epoch: 0,
@@ -307,7 +327,8 @@ fn build_initial_profile_with_types(
         .output_data(Bytes::from(package.state.encode().unwrap().to_vec()).pack());
     for script in &vault_types {
         if let Some(script) = script {
-            let input = context.create_cell(
+            let input = research_cell(
+                &mut context,
                 CellOutput::new_builder()
                     .capacity(capacity)
                     .lock(wallet.clone())
@@ -352,13 +373,12 @@ fn build_initial_profile_with_types(
         .as_advanced_builder()
         .set_witnesses(vec![evidence(&package, true).pack()])
         .build();
-    let cycles = context
-        .verify_tx(&funding, MAX_CYCLES)
-        .expect("multi-asset funding");
-    eprintln!(
-        "multi-asset funding vaults={count} cycles={cycles} bytes={}",
-        funding.data().as_slice().len()
-    );
+    if let Some(cycles) = context.verify_candidate(&funding, MAX_CYCLES) {
+        eprintln!(
+            "multi-asset funding vaults={count} cycles={cycles} bytes={}",
+            funding.data().as_slice().len()
+        );
+    }
     materialise(&mut context, &funding);
     package.outpoints = (0..count)
         .map(|i| MultiAssetOutPoint {
@@ -385,10 +405,9 @@ fn build_initial_profile_with_types(
         );
     }
     let activation = context.complete_tx(activation.build());
-    let cycles = context
-        .verify_tx(&activation, MAX_CYCLES)
-        .expect("multi-asset activation");
-    eprintln!("multi-asset activation vaults={count} cycles={cycles}");
+    if let Some(cycles) = context.verify_candidate(&activation, MAX_CYCLES) {
+        eprintln!("multi-asset activation vaults={count} cycles={cycles}");
+    }
     materialise(&mut context, &activation);
     package.state.header.phase = Phase::Settling;
     package.state.header.state_number = 1;
@@ -406,10 +425,9 @@ fn build_initial_profile_with_types(
             .witness(evidence(&package, true))
             .build(),
     );
-    let cycles = context
-        .verify_tx(&publication, MAX_CYCLES)
-        .expect("multi-asset publication");
-    eprintln!("multi-asset publication vaults={count} cycles={cycles}");
+    if let Some(cycles) = context.verify_candidate(&publication, MAX_CYCLES) {
+        eprintln!("multi-asset publication vaults={count} cycles={cycles}");
+    }
     materialise(&mut context, &publication);
     package.state.header.state_number = 2;
     if !one_sided && !conditional {
@@ -435,9 +453,7 @@ fn build_initial_profile_with_types(
             .witness(evidence(&package, true))
             .build(),
     );
-    context
-        .verify_tx(&supersede, MAX_CYCLES)
-        .expect("multi-asset supersede");
+    let _ = context.verify_candidate(&supersede, MAX_CYCLES);
     materialise(&mut context, &supersede);
     Fixture {
         context,
@@ -456,7 +472,7 @@ fn build_initial_profile_with_types(
     }
 }
 
-fn finalise(fixture: &mut Fixture) -> TransactionView {
+fn finalise<C: BuildContext>(fixture: &mut Fixture<C>) -> TransactionView {
     let mut tx = TransactionBuilder::default()
         .input(
             CellInput::new_builder()
@@ -1762,3 +1778,7 @@ mod close;
 
 #[path = "typed_conditional.rs"]
 mod typed_conditional;
+
+pub(super) fn produce_wo_morph_08c(seed: u64, supplied: Option<SeedContext>) -> serde_json::Value {
+    factory::produce_wo_morph_08c(seed, supplied)
+}

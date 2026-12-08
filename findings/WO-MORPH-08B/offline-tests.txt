@@ -1,0 +1,26 @@
+COMMAND: python -m unittest findings/WO-MORPH-08B/test_producer_preflight.py -v
+test_all_native_rpc_methods_are_read_only (findings.WO-MORPH-08B.test_producer_preflight.ProducerPreflightTests.test_all_native_rpc_methods_are_read_only) ... ok
+test_captured_deployment_and_funding_context_is_complete (findings.WO-MORPH-08B.test_producer_preflight.ProducerPreflightTests.test_captured_deployment_and_funding_context_is_complete) ... ok
+test_expired_two_member_envelope_blocks_three_member_broadcast (findings.WO-MORPH-08B.test_producer_preflight.ProducerPreflightTests.test_expired_two_member_envelope_blocks_three_member_broadcast) ... ok
+test_full_lifecycle_plan_is_topologically_ordered (findings.WO-MORPH-08B.test_producer_preflight.ProducerPreflightTests.test_full_lifecycle_plan_is_topologically_ordered) ... ok
+test_preflight_refuses_public_or_unapproved_rpc_endpoints (findings.WO-MORPH-08B.test_producer_preflight.ProducerPreflightTests.test_preflight_refuses_public_or_unapproved_rpc_endpoints) ... ok
+test_rpc_allowlist_cannot_submit_or_mine (findings.WO-MORPH-08B.test_producer_preflight.ProducerPreflightTests.test_rpc_allowlist_cannot_submit_or_mine) ... ok
+test_testtool_transactions_are_not_relabelled_as_native (findings.WO-MORPH-08B.test_producer_preflight.ProducerPreflightTests.test_testtool_transactions_are_not_relabelled_as_native) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.010s
+
+OK
+COMMAND: python findings/WO-MORPH-08B/producer_preflight.py --as-of 2026-12-07 --output findings/WO-MORPH-08B/offline-preflight.json
+{
+  "schema": "morph.wo_morph_08b_offline_preflight.v1",
+  "as_of": "2026-12-07",
+  "producer_status": "preflight-and-plan-only",
+  "constructed_or_broadcast_transactions": 0,
+  "safe_to_broadcast": false,
+  "blockers": [
+    "admission review_by 2026-12-04 expired before 2026-12-07",
+    "admission participant_count is 2; experiment requires exactly 3",
+    "admission max_capacity_shannons is below the modeled retained State+Vault custody floor (1080000000000 Shannons)"
+  ]
+}

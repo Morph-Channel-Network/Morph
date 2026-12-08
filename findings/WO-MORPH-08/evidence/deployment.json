@@ -1,0 +1,327 @@
+   Compiling morph-cli v4.1.0 (<linux-native-checkout>/crates/morph-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.64s
+     Running `$CARGO_TARGET_DIR/debug/morph-cli devnet --devnet-only --rpc-url 'http://127.0.0.1:28414' deploy-contracts --contracts-dir <linux-native-checkout>/target/riscv64imac-unknown-none-elf/release --private-key-file <external-owner-key-file> --json`
+{
+  "tx_hash": "0x93432e778bea65fd18cf2f45b3ebdee13a7cdf1f2ac15c764ff827eeed4c5fc4",
+  "input_capacity": 1165720002806446,
+  "deployed_capacity": 76566400000000,
+  "change_capacity": 1089152802806446,
+  "fee": 800000000,
+  "metrics": {
+    "estimated_cycles": 1627129,
+    "tx_size_bytes": 14044
+  },
+  "mined_blocks": [
+    "0x715404795ef402bd412c3c5209fe56c01a248c092e5740576e3c2051b50fe99a",
+    "0xa64c65d854a0d35ea4e34d74ff9a03c7e8307239bc15fef4fc9f78f29595fb7a",
+    "0x4fcbd13d4598515f5e55a8c4dab6601dba43ce8e7000e37550b5776b67f0094c",
+    "0x70cc5d32c34be81e0c8caab1cf05969d6c851685354570033288b90515891595",
+    "0xda0a1f7b1725f616155a7fb4e3c5aaadfb4225c5fa4d9faf717df88c37c7678a",
+    "0x9132827728cc55a9b7ed0f1fb1b544cdcb723e92d2af38a3a1c1f3ec2724e45c",
+    "0x2a80dda1b9c4e62fc1a6dad22431b79389db452dd54f7ae93b5438efc5df991d",
+    "0x8f525aee8d434df469a0d8d059076f7e1cf71df6c144806beceb46613274f829",
+    "0xc26949590ad02a8c2d9face7dcb37fbc1dd8429ee69a476482b1a57d45d9dbc9",
+    "0x61a39701345d43c24fb12d950206f185949adca068257b1cd4a710cf1a7e143d",
+    "0xf440ca47212b8d98b613b69d2dc0f26f824a64ad9b54befd9c3f394aafba3bfd",
+    "0x95dfdd8632779cf2d6c8f35a9ad764f3daddb0a56f0587881eab7477f1ef4795",
+    "0x1da6871483c7fc06404ad8a48bbdbc2f6b3d7337d1f64e9e6086f78f46f9f65d",
+    "0x107137a49dc058afffd75a286399a812d02a2fbfe199307a05978b2b7dadf867",
+    "0x3293c97b39e2ebd3655f6fd7d917d42ca3df647e5850bd9653d3d0908a3dcac1",
+    "0xe0431584aae48599687766b60a95ae6cdc53f8fb03e7e7f8d83226b90bba51ff",
+    "0xb282b8a251e6ddcc03ce416fa1b3fae87cadbc6b5ca7bca9c032ed3ed2f91c40",
+    "0x1f7127f150fbc03a798299e10419ac2230ab5af1721a280d4449357318522cf7",
+    "0x35d3652e58d575f9daf7bfc9bdc462cbcf6e38a65f66a2447605a2a783fd337e",
+    "0x051e0708d8ab31e7cd4007e2f1f33185ff9f039c2d7282e599d08ae43b2243ee",
+    "0xd40fd1c5b898de28ecd094e68c54c60375fa9dc609baf99b5050ce17577c0dcd",
+    "0x246334cc4617896aa93491236da4e60cf2e64e16d311f5fa56111d4a50181fa3",
+    "0xbb551c7fb9d3f26b985a6c05276cd453ee04cfa618ec36ca3ac7a77d0f2b646b",
+    "0x53ad5ef727f455231d32a883aec3d38145e01b92d573dfe9d60e6b4abcfb878d",
+    "0x81951cb1d205e4e8c3fee6e8e4d38cefe803f807a79d00dbb8893271e2f58558",
+    "0xaeebf35f11c8bef044dfced2ba851acc2a38fc5241cc104a6a3289ac5dd52dcc",
+    "0xa80f06b61667c9edb518276ea9faa41c5dc0f7091c1ef20e06b8df5341c57006",
+    "0x185ee73b786c6ccd10f89218d55463208b3f74bc4ac4ce8137c807e03c787fb4",
+    "0x81e2174a4cce6aa41dd270c9dd5873310b83676903bd3a1f7e4c8e0d7212329e",
+    "0x754ec9f971c6a4c7b1a54986457cb8e73d99198e84b27e3fd4833970272638ad",
+    "0xafbc874378410c0e431e1325d6b76d006b13087378d836abc821121956a7d459",
+    "0xab290ce42ab8c7e33a4636e83524f7b71e0c3c446e276a379dfeedca29f04f8e"
+  ],
+  "status": "Committed",
+  "block_number": 145,
+  "block_hash": "0xab290ce42ab8c7e33a4636e83524f7b71e0c3c446e276a379dfeedca29f04f8e",
+  "transactions": [
+    {
+      "tx_hash": "0x11b34a586067f36592e83d9ca2f2571c1aff30b3e6dcd6d7dbe2bd7ad1a5cca9",
+      "input_capacity": 1165720002806446,
+      "deployed_capacity": 1302100000000,
+      "change_capacity": 1164417802806446,
+      "fee": 100000000,
+      "metrics": {
+        "estimated_cycles": 1641035,
+        "tx_size_bytes": 13420
+      },
+      "mined_blocks": [
+        "0x715404795ef402bd412c3c5209fe56c01a248c092e5740576e3c2051b50fe99a",
+        "0xa64c65d854a0d35ea4e34d74ff9a03c7e8307239bc15fef4fc9f78f29595fb7a",
+        "0x4fcbd13d4598515f5e55a8c4dab6601dba43ce8e7000e37550b5776b67f0094c",
+        "0x70cc5d32c34be81e0c8caab1cf05969d6c851685354570033288b90515891595"
+      ],
+      "status": "Committed",
+      "block_number": 117,
+      "block_hash": "0x70cc5d32c34be81e0c8caab1cf05969d6c851685354570033288b90515891595",
+      "script_names": [
+        "morph-state-lock"
+      ]
+    },
+    {
+      "tx_hash": "0x196ce65831f73bc283b7b89fb74da5673ddc002e33e151f292ae152c6bcd630d",
+      "input_capacity": 1164417802806446,
+      "deployed_capacity": 20097300000000,
+      "change_capacity": 1144320402806446,
+      "fee": 100000000,
+      "metrics": {
+        "estimated_cycles": 1614001,
+        "tx_size_bytes": 201372
+      },
+      "mined_blocks": [
+        "0xda0a1f7b1725f616155a7fb4e3c5aaadfb4225c5fa4d9faf717df88c37c7678a",
+        "0x9132827728cc55a9b7ed0f1fb1b544cdcb723e92d2af38a3a1c1f3ec2724e45c",
+        "0x2a80dda1b9c4e62fc1a6dad22431b79389db452dd54f7ae93b5438efc5df991d",
+        "0x8f525aee8d434df469a0d8d059076f7e1cf71df6c144806beceb46613274f829"
+      ],
+      "status": "Committed",
+      "block_number": 121,
+      "block_hash": "0x8f525aee8d434df469a0d8d059076f7e1cf71df6c144806beceb46613274f829",
+      "script_names": [
+        "morph-state-type"
+      ]
+    },
+    {
+      "tx_hash": "0xf77f15dfbbb0ef6021eb97aeaa822560a73807235e2e3e905a6d41292881c916",
+      "input_capacity": 1144320402806446,
+      "deployed_capacity": 26275700000000,
+      "change_capacity": 1118044602806446,
+      "fee": 100000000,
+      "metrics": {
+        "estimated_cycles": 1643374,
+        "tx_size_bytes": 263156
+      },
+      "mined_blocks": [
+        "0xc26949590ad02a8c2d9face7dcb37fbc1dd8429ee69a476482b1a57d45d9dbc9",
+        "0x61a39701345d43c24fb12d950206f185949adca068257b1cd4a710cf1a7e143d",
+        "0xf440ca47212b8d98b613b69d2dc0f26f824a64ad9b54befd9c3f394aafba3bfd",
+        "0x95dfdd8632779cf2d6c8f35a9ad764f3daddb0a56f0587881eab7477f1ef4795"
+      ],
+      "status": "Committed",
+      "block_number": 125,
+      "block_hash": "0x95dfdd8632779cf2d6c8f35a9ad764f3daddb0a56f0587881eab7477f1ef4795",
+      "script_names": [
+        "morph-factory-type"
+      ]
+    },
+    {
+      "tx_hash": "0x06f3008ae5faf19cdf180660ea5b46ece0e33111dbc9c2dbf2f429dac2330c36",
+      "input_capacity": 1118044602806446,
+      "deployed_capacity": 10638100000000,
+      "change_capacity": 1107406402806446,
+      "fee": 100000000,
+      "metrics": {
+        "estimated_cycles": 1638674,
+        "tx_size_bytes": 106780
+      },
+      "mined_blocks": [
+        "0x1da6871483c7fc06404ad8a48bbdbc2f6b3d7337d1f64e9e6086f78f46f9f65d",
+        "0x107137a49dc058afffd75a286399a812d02a2fbfe199307a05978b2b7dadf867",
+        "0x3293c97b39e2ebd3655f6fd7d917d42ca3df647e5850bd9653d3d0908a3dcac1",
+        "0xe0431584aae48599687766b60a95ae6cdc53f8fb03e7e7f8d83226b90bba51ff"
+      ],
+      "status": "Committed",
+      "block_number": 129,
+      "block_hash": "0xe0431584aae48599687766b60a95ae6cdc53f8fb03e7e7f8d83226b90bba51ff",
+      "script_names": [
+        "morph-factory-vault-lock"
+      ]
+    },
+    {
+      "tx_hash": "0xbb04d5488b609870de92491f9d07d130a03ec7a4f7699964592c29ef32973c82",
+      "input_capacity": 1107406402806446,
+      "deployed_capacity": 10110100000000,
+      "change_capacity": 1097296202806446,
+      "fee": 100000000,
+      "metrics": {
+        "estimated_cycles": 1664102,
+        "tx_size_bytes": 101500
+      },
+      "mined_blocks": [
+        "0xb282b8a251e6ddcc03ce416fa1b3fae87cadbc6b5ca7bca9c032ed3ed2f91c40",
+        "0x1f7127f150fbc03a798299e10419ac2230ab5af1721a280d4449357318522cf7",
+        "0x35d3652e58d575f9daf7bfc9bdc462cbcf6e38a65f66a2447605a2a783fd337e",
+        "0x051e0708d8ab31e7cd4007e2f1f33185ff9f039c2d7282e599d08ae43b2243ee"
+      ],
+      "status": "Committed",
+      "block_number": 133,
+      "block_hash": "0x051e0708d8ab31e7cd4007e2f1f33185ff9f039c2d7282e599d08ae43b2243ee",
+      "script_names": [
+        "morph-vault-lock"
+      ]
+    },
+    {
+      "tx_hash": "0x6340ffce6557f0635f553adf4ec950e39287a9ea74406fad13506433f3770a70",
+      "input_capacity": 1097296202806446,
+      "deployed_capacity": 5113300000000,
+      "change_capacity": 1092182802806446,
+      "fee": 100000000,
+      "metrics": {
+        "estimated_cycles": 1633086,
+        "tx_size_bytes": 51532
+      },
+      "mined_blocks": [
+        "0xd40fd1c5b898de28ecd094e68c54c60375fa9dc609baf99b5050ce17577c0dcd",
+        "0x246334cc4617896aa93491236da4e60cf2e64e16d311f5fa56111d4a50181fa3",
+        "0xbb551c7fb9d3f26b985a6c05276cd453ee04cfa618ec36ca3ac7a77d0f2b646b",
+        "0x53ad5ef727f455231d32a883aec3d38145e01b92d573dfe9d60e6b4abcfb878d"
+      ],
+      "status": "Committed",
+      "block_number": 137,
+      "block_hash": "0x53ad5ef727f455231d32a883aec3d38145e01b92d573dfe9d60e6b4abcfb878d",
+      "script_names": [
+        "morph-batch-lock"
+      ]
+    },
+    {
+      "tx_hash": "0xc7b7909e6a8c5e5a2bfc7d32edce91c5e9773b8784e30b70be3d4720f56ab1f1",
+      "input_capacity": 1092182802806446,
+      "deployed_capacity": 1665300000000,
+      "change_capacity": 1090517402806446,
+      "fee": 100000000,
+      "metrics": {
+        "estimated_cycles": 1633774,
+        "tx_size_bytes": 17052
+      },
+      "mined_blocks": [
+        "0x81951cb1d205e4e8c3fee6e8e4d38cefe803f807a79d00dbb8893271e2f58558",
+        "0xaeebf35f11c8bef044dfced2ba851acc2a38fc5241cc104a6a3289ac5dd52dcc",
+        "0xa80f06b61667c9edb518276ea9faa41c5dc0f7091c1ef20e06b8df5341c57006",
+        "0x185ee73b786c6ccd10f89218d55463208b3f74bc4ac4ce8137c807e03c787fb4"
+      ],
+      "status": "Committed",
+      "block_number": 141,
+      "block_hash": "0x185ee73b786c6ccd10f89218d55463208b3f74bc4ac4ce8137c807e03c787fb4",
+      "script_names": [
+        "morph-sponsor-lock"
+      ]
+    },
+    {
+      "tx_hash": "0x93432e778bea65fd18cf2f45b3ebdee13a7cdf1f2ac15c764ff827eeed4c5fc4",
+      "input_capacity": 1090517402806446,
+      "deployed_capacity": 1364500000000,
+      "change_capacity": 1089152802806446,
+      "fee": 100000000,
+      "metrics": {
+        "estimated_cycles": 1627129,
+        "tx_size_bytes": 14044
+      },
+      "mined_blocks": [
+        "0x81e2174a4cce6aa41dd270c9dd5873310b83676903bd3a1f7e4c8e0d7212329e",
+        "0x754ec9f971c6a4c7b1a54986457cb8e73d99198e84b27e3fd4833970272638ad",
+        "0xafbc874378410c0e431e1325d6b76d006b13087378d836abc821121956a7d459",
+        "0xab290ce42ab8c7e33a4636e83524f7b71e0c3c446e276a379dfeedca29f04f8e"
+      ],
+      "status": "Committed",
+      "block_number": 145,
+      "block_hash": "0xab290ce42ab8c7e33a4636e83524f7b71e0c3c446e276a379dfeedca29f04f8e",
+      "script_names": [
+        "morph-devnet-xudt"
+      ]
+    }
+  ],
+  "scripts": [
+    {
+      "name": "morph-state-lock",
+      "out_point": {
+        "tx_hash": "0x11b34a586067f36592e83d9ca2f2571c1aff30b3e6dcd6d7dbe2bd7ad1a5cca9",
+        "index": 0
+      },
+      "data_hash": "0xec66a96655a9bda524e2a55a6da2b90e9982f3b57088186134438a20a2ae45b4",
+      "hash_type": "data1",
+      "data_len": 12960,
+      "capacity": 1302100000000
+    },
+    {
+      "name": "morph-state-type",
+      "out_point": {
+        "tx_hash": "0x196ce65831f73bc283b7b89fb74da5673ddc002e33e151f292ae152c6bcd630d",
+        "index": 0
+      },
+      "data_hash": "0xc4c22dcff3aca4bea0b97304ee2d412295064f05e64ae4bbc3392214dc881d1f",
+      "hash_type": "data1",
+      "data_len": 200912,
+      "capacity": 20097300000000
+    },
+    {
+      "name": "morph-factory-type",
+      "out_point": {
+        "tx_hash": "0xf77f15dfbbb0ef6021eb97aeaa822560a73807235e2e3e905a6d41292881c916",
+        "index": 0
+      },
+      "data_hash": "0xbb3d5bdfee21a31afe4004d18a99e87c9fe530a744c492818e6f6b283e5d128f",
+      "hash_type": "data1",
+      "data_len": 262696,
+      "capacity": 26275700000000
+    },
+    {
+      "name": "morph-factory-vault-lock",
+      "out_point": {
+        "tx_hash": "0x06f3008ae5faf19cdf180660ea5b46ece0e33111dbc9c2dbf2f429dac2330c36",
+        "index": 0
+      },
+      "data_hash": "0x1ad28b40a468c7609e53243cb06a0c4e01a359e59bb5ab60b07bef94ad56b554",
+      "hash_type": "data1",
+      "data_len": 106320,
+      "capacity": 10638100000000
+    },
+    {
+      "name": "morph-vault-lock",
+      "out_point": {
+        "tx_hash": "0xbb04d5488b609870de92491f9d07d130a03ec7a4f7699964592c29ef32973c82",
+        "index": 0
+      },
+      "data_hash": "0xf12053e328ca01991533c0ceebef51b8778a74a2dc356c092e0cc6a1beab8d31",
+      "hash_type": "data1",
+      "data_len": 101040,
+      "capacity": 10110100000000
+    },
+    {
+      "name": "morph-batch-lock",
+      "out_point": {
+        "tx_hash": "0x6340ffce6557f0635f553adf4ec950e39287a9ea74406fad13506433f3770a70",
+        "index": 0
+      },
+      "data_hash": "0xc47d9993820e6386743a638d2660e3dbc9c923a008bc898ebd48084ede710834",
+      "hash_type": "data1",
+      "data_len": 51072,
+      "capacity": 5113300000000
+    },
+    {
+      "name": "morph-sponsor-lock",
+      "out_point": {
+        "tx_hash": "0xc7b7909e6a8c5e5a2bfc7d32edce91c5e9773b8784e30b70be3d4720f56ab1f1",
+        "index": 0
+      },
+      "data_hash": "0xfcea7b2f3df2b327b136158fedd46bf4254e1340c26976e67e1ad7228b4dab5e",
+      "hash_type": "data1",
+      "data_len": 16592,
+      "capacity": 1665300000000
+    },
+    {
+      "name": "morph-devnet-xudt",
+      "out_point": {
+        "tx_hash": "0x93432e778bea65fd18cf2f45b3ebdee13a7cdf1f2ac15c764ff827eeed4c5fc4",
+        "index": 0
+      },
+      "data_hash": "0x0aa0aefe66ef0eda5121d7c12b0856d0bff08fc204a8119c0afb192a3416cc05",
+      "hash_type": "data1",
+      "data_len": 13584,
+      "capacity": 1364500000000
+    }
+  ]
+}

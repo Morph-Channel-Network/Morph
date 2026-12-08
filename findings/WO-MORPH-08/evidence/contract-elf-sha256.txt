@@ -1,0 +1,12 @@
+CKB v0.210.0 Linux portable binary
+a6424a34b2adba5011d3ec1d49569c5effacb54b8dcf97cbb99c0c5800300bf0
+
+RISC-V ELF SHA-256 (build-contracts, Rust 1.95.0)
+543522adf198697281aec7a748e4554a971f8d4d955a0c2101624ddbd93951ed  morph-state-lock
+dfc4c909893747481c31dec8a764bea06a0c4c108a61742127b720ccabdbc49f  morph-state-type
+3b032fd46747ce868cf98e65e11efa48bc1148d0558f0e1d9d3a8153c1e04ae7  morph-factory-type
+46cbe67b589b7158f712acae456ca556421f08b26545e4a695f55c59ab16670b  morph-factory-vault-lock
+1af2325880134f035f0b7dafb8fcba7423bdcf621146f39154fcae83c4757894  morph-vault-lock
+6561e92560767f33bd6c273f142c255a48efde171504df5864571fba2929260c  morph-batch-lock
+09553dc7147c2d4425af229bd1a65ce09ace5a4fdfac3c1eeb87ebbfa5074d54  morph-sponsor-lock
+6dfce05c6e5d355778f316de2d656b1399eb702b3d147e88ff8d32c50c9725b4  morph-devnet-xudt

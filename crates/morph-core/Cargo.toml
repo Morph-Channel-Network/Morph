@@ -28,3 +28,7 @@ faster-hex = { version = "=0.10.1", default-features = false, features = ["std"]
 lru = "=0.18.2"
 memmap2 = "=0.9.12"
 proptest.workspace = true
+
+[[example]]
+name = "wo-morph-08c-produce"
+path = "examples/wo_morph_08c_produce.rs"
