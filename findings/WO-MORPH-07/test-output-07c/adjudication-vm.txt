@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
-     Running tests/contract_scripts.rs (/home/timot/wo-morph-07-target-tests/debug/deps/contract_scripts-c31701af13256cdc)
+     Running tests/contract_scripts.rs ($CARGO_TARGET_DIR/debug/deps/contract_scripts-c31701af13256cdc)
 
 running 2 tests
 test multi_asset::factory::adjudication::factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_maturity ... multi-asset funding vaults=1 cycles=4834655 bytes=1958

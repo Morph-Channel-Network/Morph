@@ -5,7 +5,7 @@
 ## Checkpoint and workspace
 
 - Upstream source checkpoint: 7926b41dcc417800327eb0e72f53416a2592d3d2
-- Worktree: C:/Users/timot/.codex-plus/worktrees/wo-morph-08/Morph
+- Worktree: `<isolated-checkout>`
 - Branch: research/wo-morph-08
 - Protected fallback worktree remains at 7926b41dcc417800327eb0e72f53416a2592d3d2.
 - The only Rust source change is a #[cfg(test)]-only native devnet funding helper in crates/morph-cli/src/devnet.rs. No contract implementation, Cargo manifest, lockfile, release envelope, upstream checkout or deployed artifact source was changed.
@@ -141,6 +141,10 @@ The adjudication candidate keeps repeated N-of-N certificates off-chain until pu
 
 All suites were rerun from the exact checkpoint source on the Linux-native filesystem with pinned Rust 1.95.0:
 
+```sh
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target/wo-morph-pub-02}"
+```
+
 | Command | Result |
 | --- | --- |
 | cargo +1.95.0 fmt --all --check | PASS |
@@ -148,7 +152,7 @@ All suites were rerun from the exact checkpoint source on the Linux-native files
 | cargo +1.95.0 test --locked -p morph-script-common --lib -- --nocapture | PASS, 13/13 |
 | cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored --nocapture | PASS, 116/116 |
 
-All four commands used CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests. Exact outputs are preserved in evidence/regressions/. The RISC-V artifacts were built with make build-contracts on the same toolchain and are recorded by name and hash. The passing regressions qualify the source and VM paths, not native timing or reorganization.
+All four commands used the exported `CARGO_TARGET_DIR`. Exact outputs are preserved in evidence/regressions/. The RISC-V artifacts were built with make build-contracts on the same toolchain and are recorded by name and hash. The passing regressions qualify the source and VM paths, not native timing or reorganization.
 
 ## Reproducibility
 

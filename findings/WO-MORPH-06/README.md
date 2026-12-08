@@ -35,9 +35,8 @@ All nine cases below were observed passing. They validate the bounded host model
 
 | Command / observation | Result |
 |---|---|
-| Post-restart WSL diagnostics | PASS: Ubuntu responsive; `/home` is ext4 on `/dev/sdd`, 896 GiB available and 1% inode use; about 14 GiB memory available. Previous Morph linker PIDs and Docker unregister process were absent. Active Twillby/Fiber/CKB services were inventoried and preserved. `docker-desktop` remains registered but stopped. |
-| `rustc` compile/link probe in `/home/timot/wo-morph-06c-link-probe` | PASS on pinned `rustc 1.95.0`; native ELF linked and executed. |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-06c-target-final CARGO_BUILD_JOBS=4 cargo test --locked -p morph-core --test wo_morph_06_model -- --nocapture` from a clean Linux-native archive of the locally corrected research commit (based on `204b4dcfb59ad0ec5b6fe9946977a740a859155f`) | **PASS: 9 passed, 0 failed.** Existing Cargo registry/Git caches were reused; the target directory was fresh. `Cargo.lock` and pinned dependencies were unchanged. |
+| `rustc` compile/link probe in `<temporary-link-probe>` | PASS on pinned `rustc 1.95.0`; native ELF linked and executed. |
+| `CARGO_TARGET_DIR=<fresh-target> CARGO_BUILD_JOBS=4 cargo test --locked -p morph-core --test wo_morph_06_model -- --nocapture` from a clean Linux-native archive of the locally corrected research commit (based on `204b4dcfb59ad0ec5b6fe9946977a740a859155f`) | **PASS: 9 passed, 0 failed.** Existing Cargo registry/Git caches were reused; the target directory was fresh. `Cargo.lock` and pinned dependencies were unchanged. |
 
 Individual test results:
 

@@ -13,27 +13,34 @@ production deployment is authorized.
 
 ## Workspace and build environment
 
-- Isolated checkout: `C:\Users\timot\.codex-plus\worktrees\wo-morph-07\Morph`
+- Isolated checkout: `<isolated-checkout>`
 - Protected WO-MORPH-07 fallback: `497adcb67a8806d0c1520ef82a8dcded45dfdec7`
 - Branch: `research/wo-morph-07`
-- Linux build mirror: `/home/timot/wo-morph-07-src` on ext4 (`/dev/sdd`)
+- Linux build mirror: `<linux-native-checkout>` on a Linux-native filesystem.
 - Toolchain: Rust `1.95.0 (59807616e 2026-04-14)`
-- Build and test target: `/home/timot/wo-morph-07-target-tests` for host tests;
+- Build and test target: `$CARGO_TARGET_DIR` for host tests;
   repository `target/riscv64imac-unknown-none-elf/release` for contract ELFs.
 - Cargo lockfile and pinned dependencies were preserved.
 - Active CKB, Fiber and Twillby processes were inventoried and left running.
 
 ## Commands and results
 
+The commands below were run in a Linux shell. Set a fresh target directory
+before running them:
+
+```sh
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target/wo-morph-pub-02}"
+```
+
 | Command | Observed result |
 | --- | --- |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test wo_morph_06_model -- --nocapture` | PASS, 9/9. |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-script-common --lib -- --nocapture` | PASS, 13/13. |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored --nocapture` | Historical WO-MORPH-07B result: PASS, 115/115. |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored` | Final WO-MORPH-07C result: PASS, 116/116, including both adjudication VM tests. |
-| `CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts factory_adjudication_vm_ -- --ignored --nocapture --test-threads=1` | PASS, 2/2: lifecycle and phase-gated terminal MORPHFM. |
+| `cargo +1.95.0 test --locked -p morph-core --test wo_morph_06_model -- --nocapture` | PASS, 9/9. |
+| `cargo +1.95.0 test --locked -p morph-script-common --lib -- --nocapture` | PASS, 13/13. |
+| `cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored --nocapture` | Historical WO-MORPH-07B result: PASS, 115/115. |
+| `cargo +1.95.0 test --locked -p morph-core --test contract_scripts -- --ignored` | Final WO-MORPH-07C result: PASS, 116/116, including both adjudication VM tests. |
+| `cargo +1.95.0 test --locked -p morph-core --test contract_scripts factory_adjudication_vm_ -- --ignored --nocapture --test-threads=1` | PASS, 2/2: lifecycle and phase-gated terminal MORPHFM. |
 | `cargo +1.95.0 fmt --all --check` | PASS after final source changes. |
-| `WO_MORPH_07_FIXTURES=/mnt/c/Users/timot/.codex-plus/worktrees/wo-morph-07/Morph/findings/WO-MORPH-07/transaction-fixtures-07b.json CARGO_TARGET_DIR=/home/timot/wo-morph-07-target-tests cargo +1.95.0 test --locked -p morph-core --test contract_scripts factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_maturity -- --ignored --nocapture` | PASS, 1/1; generated 13 packed CKB transactions. |
+| `WO_MORPH_07_FIXTURES="$PWD/findings/WO-MORPH-07/transaction-fixtures-07b.json" cargo +1.95.0 test --locked -p morph-core --test contract_scripts factory_adjudication_vm_accepts_open_fallback_certificate_correction_and_maturity -- --ignored --nocapture` | PASS, 1/1; generated 13 packed CKB transactions. |
 
 Exact captured stdout/stderr for the historical 07B run remains in [`test-output-07b`](test-output-07b/). Final 07C test output and focused VM metrics are in [`test-output-07c`](test-output-07c/); trailing whitespace and blank EOF lines are normalized for review.
 

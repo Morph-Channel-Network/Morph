@@ -1,6 +1,6 @@
-   Compiling morph-cli v4.1.0 (/home/timot/wo-morph-08-src/crates/morph-cli)
+   Compiling morph-cli v4.1.0 (<linux-native-checkout>/crates/morph-cli)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.64s
-     Running `/home/timot/wo-morph-07-target-tests/debug/morph-cli devnet --devnet-only --rpc-url 'http://127.0.0.1:28414' deploy-contracts --contracts-dir /home/timot/wo-morph-08-src/target/riscv64imac-unknown-none-elf/release --private-key-file /home/timot/wo-morph-08/keys/owner.key --json`
+     Running `$CARGO_TARGET_DIR/debug/morph-cli devnet --devnet-only --rpc-url 'http://127.0.0.1:28414' deploy-contracts --contracts-dir <linux-native-checkout>/target/riscv64imac-unknown-none-elf/release --private-key-file <external-owner-key-file> --json`
 {
   "tx_hash": "0x93432e778bea65fd18cf2f45b3ebdee13a7cdf1f2ac15c764ff827eeed4c5fc4",
   "input_capacity": 1165720002806446,

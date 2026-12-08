@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized + debuginfo] target(s) in 2.45s
-     Running unittests src/lib.rs (/home/timot/wo-morph-07-target-tests/debug/deps/morph_script_common-b0d48693a081b7ef)
+     Running unittests src/lib.rs ($CARGO_TARGET_DIR/debug/deps/morph_script_common-b0d48693a081b7ef)
 
 running 13 tests
 test script_table::tests::delegation_authority_is_immutable_but_assets_may_use_type_hashes ... ok

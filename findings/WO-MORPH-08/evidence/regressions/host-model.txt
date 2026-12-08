@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.37s
-     Running tests/wo_morph_06_model.rs (/home/timot/wo-morph-07-target-tests/debug/deps/wo_morph_06_model-94f4c171df0edf86)
+     Running tests/wo_morph_06_model.rs ($CARGO_TARGET_DIR/debug/deps/wo_morph_06_model-94f4c171df0edf86)
 
 running 9 tests
 test lifecycle::correction_height_and_maturity_revision_overflows_are_atomic ... ok

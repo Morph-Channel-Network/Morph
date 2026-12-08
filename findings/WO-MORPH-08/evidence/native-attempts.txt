@@ -18,7 +18,7 @@ output_capacity_shannons=1165720002806446
 fee_shannons=1000000000
 
 Contract deployment:
-cargo +1.95.0 run --locked -p morph-cli --features devnet --bin morph-cli -- devnet --devnet-only --rpc-url http://127.0.0.1:28414 deploy-contracts --contracts-dir /home/timot/wo-morph-08-src/target/riscv64imac-unknown-none-elf/release --private-key-file <owner-key> --json
+cargo +1.95.0 run --locked -p morph-cli --features devnet --bin morph-cli -- devnet --devnet-only --rpc-url http://127.0.0.1:28414 deploy-contracts --contracts-dir <linux-native-checkout>/target/riscv64imac-unknown-none-elf/release --private-key-file <owner-key> --json
 Result: PASS; eight canonical transactions, 117 through 145, total fee 800000000 Shannons. Full transaction and live-cell records are in deployment.json and deployment-live-verification.json.
 
 Existing Factory native smoke control:

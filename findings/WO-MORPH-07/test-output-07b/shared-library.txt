@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.64s
-     Running unittests src/lib.rs (/home/timot/wo-morph-07-target-tests/debug/deps/morph_script_common-b0d48693a081b7ef)
+     Running unittests src/lib.rs ($CARGO_TARGET_DIR/debug/deps/morph_script_common-b0d48693a081b7ef)
 
 running 13 tests
 test crypto_vectors::bilateral_and_factory_reject_valid_high_s_twins ... ok

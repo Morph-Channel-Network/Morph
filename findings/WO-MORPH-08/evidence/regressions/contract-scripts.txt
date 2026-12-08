@@ -1,5 +1,5 @@
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
-     Running tests/contract_scripts.rs (/home/timot/wo-morph-07-target-tests/debug/deps/contract_scripts-c31701af13256cdc)
+     Running tests/contract_scripts.rs ($CARGO_TARGET_DIR/debug/deps/contract_scripts-c31701af13256cdc)
 
 running 116 tests
 test devnet_xudt_rejects_transfer_sum_overflow ... ok

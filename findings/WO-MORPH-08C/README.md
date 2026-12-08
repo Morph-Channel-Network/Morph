@@ -38,7 +38,7 @@ devnet running at `127.0.0.1:18114`.
 
 Create a deterministic template context with the existing producer.
 
-    CARGO=/home/timot/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin/cargo RUSTC=/home/timot/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin/rustc make build-contracts
+    CARGO="$(rustup which cargo --toolchain 1.95.0-x86_64-unknown-linux-gnu)" RUSTC="$(rustup which rustc --toolchain 1.95.0-x86_64-unknown-linux-gnu)" make build-contracts
     cargo +1.95.0-x86_64-unknown-linux-gnu run --locked --offline -p morph-core --example wo-morph-08c-produce -- --seed 1 --context-out target/wo08c-template-context.json --out target/wo08c-template.json
 
 Copy target/wo08c-template-context.json to
