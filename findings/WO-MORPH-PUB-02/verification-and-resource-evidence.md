@@ -16,6 +16,10 @@ The checks below were rerun on local branch `research/wo-morph-pub-02`. The prod
 
 All checks above completed with exit code 0. The CKB-VM regression suite is the final 116-test set; the earlier WO-MORPH-07B 115-test result is historical and not added to it. TestTool fixtures remain synthetic.
 
+The signer-sequence journal behavior in the 9-test deterministic host model is a model assumption exercised by tests; production signer-journal integration, durable storage, key management and deployment are not implemented or qualified. Native admission records raw transaction hashes (which exclude witnesses) alongside capacity and deployment identity fields, and the runner verifies predicted lifecycle evolution through its cell ledger plus RPC liveness checks. That runner path is not independent CKB-VM execution and does not independently bind or verify complete signed witness bytes.
+
+The candidate also changes Factory metadata-only `update_number` validation from strictly increasing to exactly one-step progression (`new == old + 1`, with checked overflow). This source behavior change is separate from the off-chain signer-journal model and is included in the publication diff.
+
 ## State, carrier and VM transaction measurements
 
 The WO-MORPH-08 regression record contains per-operation output from the pinned TestTool/CKB-VM run. The phase-versioned State data is **379 bytes** and its occupied-capacity floor is **52,900,000,000 shannons = 529 CKB**. The sampled lifecycle carried **1,000 CKB** in the State cell, leaving **471 CKB** above the occupied floor. The earlier 306-byte State has a 456 CKB floor. Packed CellOutput size was 206 bytes; that value is not its occupied capacity.

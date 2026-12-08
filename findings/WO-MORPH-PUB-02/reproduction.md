@@ -2,6 +2,18 @@
 
 These commands reproduce the source/host/CKB-VM and offline producer evidence. They do not submit, mine or broadcast transactions. Use the final publication branch in a Linux-native checkout with Rust 1.95.0 and locked dependencies.
 
+## Contract ELF build prerequisites and command
+
+Build ELFs in a Linux shell at the repository root. Prerequisites are Bash, GNU Make/coreutils, `rustup`/Cargo, the pinned Rust 1.95.0 host toolchain, the `riscv64imac-unknown-none-elf` Rust target, and access to the locked Cargo dependencies (pre-cached or fetchable). No separate C compiler is required by the contract build script. The script sets the required CKB-VM `-C passes=lower-atomic` flag, remaps build paths, and builds all eight contract ELFs into `target/riscv64imac-unknown-none-elf/release/`.
+
+```sh
+rustup toolchain install 1.95.0-x86_64-unknown-linux-gnu --profile minimal
+rustup target add riscv64imac-unknown-none-elf --toolchain 1.95.0-x86_64-unknown-linux-gnu
+RUSTUP_TOOLCHAIN=1.95.0-x86_64-unknown-linux-gnu make build-contracts
+```
+
+The `make build-contracts` command invokes `scripts/build-contracts.sh`; its `--locked` build uses the workspace `Cargo.lock`. It compiles the candidate ELFs, but it does not update the pinned release manifest or authorize deployment.
+
 ```sh
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target/wo-morph-pub-02}"
 cargo +1.95.0-x86_64-unknown-linux-gnu fmt --all --check
@@ -43,6 +55,8 @@ cargo +1.95.0-x86_64-unknown-linux-gnu run --locked --features devnet -p morph-c
 ```
 
 The emitted request must be reviewed against the actual constructed capacities, deployment identity, genesis, fee schedule and current policy. The current authorization JSON is not cryptographically authenticated; a reviewer string is not approval proof. The invocation below documents the runner interface, not an approved execution procedure.
+
+The request records raw transaction body hashes, capacity totals and deployment script identities; it does not bind the complete signed witness bytes. Runner `verify` parses the packed transactions and checks their predicted input/output evolution with the lifecycle cell ledger, then checks required cells against RPC. It does not independently execute the contracts in CKB-VM. These checks are not independent signed-byte verification or script-execution qualification.
 
 The runner's execution entry point, recorded for review only, is:
 

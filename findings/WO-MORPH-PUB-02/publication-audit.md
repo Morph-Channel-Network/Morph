@@ -24,6 +24,8 @@ The exact path list is in `changed-files.tsv` inside the ZIP. All paths were ins
 
 The mature-cell consolidation helper in `devnet.rs` is gated by `#[cfg(all(test, feature = "devnet"))]` and its test is ignored by default. It was used only to prepare disposable local deployment funding in the earlier code-deployment experiment. It is absent from normal CLI builds and does not participate in the adjudication contract or lifecycle runner. The other CLI additions are research-runner entry points or their supporting functions; no existing command behavior or global admission policy changes.
 
+One additional source behavior change is included and must be reviewed: the Factory metadata-only `update_number` check changes from strictly increasing (`new > old`) to exactly +1 (`new == old.checked_add(1)`). This is distinct from off-chain adjudication and is called out in the ADR and proposed PR description.
+
 ## Duplicated, temporary, and checkpoint-specific artifacts
 
 - The WO-MORPH-06 host model deliberately re-expresses one bounded scenario for deterministic adversarial testing. It is `#[cfg(test)]` support, not a second production transition engine. It must not be presented as contract execution.
@@ -51,13 +53,15 @@ No private recovery package, wallet private key, mnemonic, or real authorization
 ## Remaining security and qualification findings
 
 1. **Authorization authenticity (blocking):** a local operator can construct the JSON authorization value the runner accepts. Approval authority is external to the code and cannot be verified by the runner.
-2. **Exact-approval race (unresolved):** exact-body signatures are source-State-bound, but already signed unconfirmed competing spends can race before one consumes the source. There is no signed freeze/clear protocol or acknowledgement for outstanding approvals.
-3. **Certificate availability (bounded):** the newest fully signed certificate can be withheld. No fair exchange or latest-state guarantee exists. Update completion requires durable certificate, rights-data and recovery evidence at the required participants.
-4. **Reorganization recovery (unresolved on chain):** model rollback/replay exists; no competing native branch was used for the Factory lifecycle. Durable signer sequence reservations must remain monotonic across any canonical rollback.
-5. **Native lifecycle (unqualified):** the runner exists but has not executed Factory funding, activation, certificate publication/correction, maturity, reduced exit, child materialisation/recovery or a Factory reorganization on an actual node.
-6. **Node fee and timing (unqualified):** CKB-VM fees are fixtures; no native Factory fee debit, relay, confirmation delay or relative-block boundary was observed.
-7. **Resource interpretation:** the 529 CKB State occupied floor and 1,000 CKB carrier are direct CKB-VM/packed-output measurements; 0.05 CKB transition fees are fixture inputs, not production fee estimates.
+2. **Transaction identity and execution boundary (bounded):** the native admission request binds each transaction's raw transaction hash plus capacity and deployment fields; the raw hash excludes the signed witness bytes. Runner verification parses the packed bundle and applies predicted transactions through its lifecycle cell ledger, then rechecks native live inputs/dependencies. It does not independently execute the candidate scripts in a VM. Witness mutation and script execution are therefore not independently qualified by `verify`.
+3. **Signer integration (unresolved):** monotonic certificate-sequence reservations are exercised only by a deterministic host model. No production signer journal service, durable storage, key management or deployment is implemented or qualified.
+4. **Exact-approval race (unresolved):** exact-body signatures are source-State-bound, but already signed unconfirmed competing spends can race before one consumes the source. There is no signed freeze/clear protocol or acknowledgement for outstanding approvals.
+5. **Certificate availability (bounded):** the newest fully signed certificate can be withheld. No fair exchange or latest-state guarantee exists. Update completion requires durable certificate, rights-data and recovery evidence at the required participants.
+6. **Reorganization recovery (unresolved on chain):** model rollback/replay exists; no competing native branch was used for the Factory lifecycle. Durable signer sequence reservations must remain monotonic across any canonical rollback.
+7. **Native lifecycle (unqualified):** the runner exists but has not executed Factory funding, activation, certificate publication/correction, maturity, reduced exit, child materialisation/recovery or a Factory reorganization on an actual node.
+8. **Node fee and timing (unqualified):** CKB-VM fees are fixtures; no native Factory fee debit, relay, confirmation delay or relative-block boundary was observed.
+9. **Resource interpretation:** the 529 CKB State occupied floor and 1,000 CKB carrier are direct CKB-VM/packed-output measurements; 0.05 CKB transition fees are fixture inputs, not production fee estimates.
 
 ## Public issue and prior experiment
 
-Issue #65's criteria and current issue body were reviewed from GitHub. The prior experiment PR #66 remains open on its existing branch and was not modified, updated, closed, merged, or superseded. This publication candidate is local only and awaits PM review. No push or PR creation occurred.
+Issue #65's criteria and current issue body were reviewed from GitHub. PR #66 was confirmed open before this publication and remains a separate prior experiment; this publication does not close, replace, or modify it. The audit was prepared for PM review before publication; the approved publication is a separate draft PR from `research/wo-morph-pub-02`.
