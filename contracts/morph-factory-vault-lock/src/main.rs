@@ -24,10 +24,12 @@ fn validate() -> morph_script_common::Result<()> {
     if args.len() != 64 {
         return Err(ScriptError::WrongArgsLength);
     }
-    let raw = match runtime::reduced_release_evidence()? {
-        Some(raw) => raw,
-        None => runtime::materialisation_evidence()?
-            .ok_or(ScriptError::FactoryMultiAssetPartitionMismatch)?,
+    let raw = if let Some(raw) = runtime::reduced_release_evidence()? {
+        raw
+    } else if let Some(raw) = runtime::materialisation_evidence()? {
+        raw
+    } else {
+        runtime::succession_evidence()?.ok_or(ScriptError::FactoryMultiAssetPartitionMismatch)?
     };
     runtime::validate_vault_gate(&raw, &args[..32], &args[32..])
 }

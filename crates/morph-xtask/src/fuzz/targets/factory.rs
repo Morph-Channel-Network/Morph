@@ -47,11 +47,17 @@ pub(super) fn state(bytes: &[u8]) -> Result<bool> {
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    let auth = if frame.kind() == wire::FACTORY_STATE_WITNESS_ACTIVATE {
-        ensure!(frame.signatures().is_err(), "activation acquired authority");
-        Vec::new()
-    } else {
-        signatures(frame.signatures().map_err(|e| anyhow::anyhow!("{e:?}"))?)?
+    let auth = match frame.kind() {
+        wire::FACTORY_STATE_WITNESS_ACTIVATE
+        | wire::FACTORY_STATE_WITNESS_BEGIN_DISPUTE
+        | wire::FACTORY_STATE_WITNESS_SELECT => {
+            ensure!(
+                frame.signatures().is_err(),
+                "permissionless FS role acquired authority"
+            );
+            Vec::new()
+        }
+        _ => signatures(frame.signatures().map_err(|e| anyhow::anyhow!("{e:?}"))?)?,
     };
     let encoded = morph_core::encode_factory_multi_asset_state_witness(
         frame.kind(),
@@ -139,11 +145,11 @@ mod tests {
     #[test]
     fn public_corpus_covers_all_fs_roles_and_retained_terminal_fm() -> Result<()> {
         let states = seeds("factory-state")?;
-        ensure!(states.len() == 9, "missing FS dimensions");
+        ensure!(states.len() == 18, "missing FS dimensions");
         for bytes in states {
             ensure!(state(&bytes)?, "FS seed rejected");
             let mut unknown = bytes.clone();
-            unknown[12..14].copy_from_slice(&4u16.to_le_bytes());
+            unknown[12..14].copy_from_slice(&u16::MAX.to_le_bytes());
             ensure!(!state(&unknown)?, "unknown FS kind accepted");
             let mut trailing = bytes;
             trailing.push(0);

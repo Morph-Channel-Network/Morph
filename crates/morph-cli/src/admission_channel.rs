@@ -750,10 +750,9 @@ pub(crate) mod tests {
         let policy = dir.join("admission-policy");
         std::fs::create_dir_all(&policy).unwrap();
         let envelope = policy.join("envelope.json");
-        std::fs::copy(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../release/factory-preproduction/envelope.json"),
+        std::fs::write(
             &envelope,
+            serde_json::to_vec(&crate::preproduction::test_envelope()).unwrap(),
         )
         .unwrap();
         std::fs::write(

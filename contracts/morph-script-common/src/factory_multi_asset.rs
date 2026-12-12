@@ -128,6 +128,8 @@ pub fn materialisation_commitment(intent: &[u8]) -> [u8; 32] {
 mod materialisation;
 mod reduced;
 mod state;
+mod succession;
 pub use materialisation::*;
 pub use reduced::*;
 pub use state::*;
+pub use succession::*;

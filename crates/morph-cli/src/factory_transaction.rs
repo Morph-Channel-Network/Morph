@@ -83,6 +83,9 @@ pub(crate) enum FactoryPreparationOperation {
         payouts: Vec<FactoryPayoutTerms>,
         type_scripts_hex: Vec<String>,
         access_manifest_root: String,
+        /// Start a new dispute round once the newly created Vaults are activated.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reopen_dispute: bool,
     },
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -98,12 +101,21 @@ pub(crate) struct FactoryChildTerms {
 pub(crate) struct FactoryPreparationTerms {
     pub schema: String,
     pub context: FactoryPreparationContext,
+    /// Allocation reviewed by every member for an exact cooperative spend.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cooperative_base_hex: Option<String>,
     pub intent: FactoryPreparationOperation,
     pub target_rights: Vec<FactoryRightTerms>,
     pub cell_deps: Vec<StoredMultiAssetCellDep>,
     pub funders: Vec<FundingWallet>,
 }
 impl FactoryPreparationTerms {
+    fn cooperative_base(&self) -> Result<Option<Vec<u8>>> {
+        self.cooperative_base_hex
+            .as_deref()
+            .map(|base| decode_hex(base, wire::FACTORY_MULTI_ASSET_STATE_HEADER_LEN))
+            .transpose()
+    }
     #[cfg(feature = "devnet")]
     pub(crate) fn points(&self) -> Result<Vec<packed::OutPoint>> {
         crate::funding_wallets::funding_points(&self.funders)
@@ -206,6 +218,7 @@ impl FactoryPreparationTerms {
                 index: 0,
             };
             let request = FactorySigningRequest {
+                cooperative_base: self.cooperative_base()?,
                 role: FactorySigningRole::MetadataUpdate,
                 source: Some(source.clone()),
                 target: Some(target),
@@ -266,6 +279,7 @@ impl FactoryPreparationTerms {
                     payouts,
                     type_scripts_hex,
                     access_manifest_root,
+                    ..
                 } => (
                     FactoryTransitionOperation::FullCustody,
                     None,
@@ -321,6 +335,20 @@ impl FactoryPreparationTerms {
         }
         if let Some(access) = access {
             after.access_manifest_root = hash(access)?;
+        }
+        if matches!(
+            self.intent,
+            FactoryPreparationOperation::FullCustody {
+                reopen_dispute: true,
+                ..
+            }
+        ) {
+            ensure!(
+                source.challenge_since()?.is_some()
+                    && source.state()?.phase() == wire::FactoryPhase::Selected,
+                "a new dispute round requires selected custody and full-consent Vault replacement"
+            );
+            after.phase = wire::FactoryPhase::Open;
         }
         let changed = if operation.is_full() {
             vec![]
@@ -421,6 +449,7 @@ impl FactoryPreparationTerms {
             state_carrier_capacity: source.state_carrier_capacity,
         };
         let request = FactorySigningRequest {
+            cooperative_base: self.cooperative_base()?,
             role: FactorySigningRole::Transition,
             source: Some(source),
             target: Some(target),
@@ -706,6 +735,7 @@ impl FactoryPreparationTerms {
             .transpose()?;
         let request = FactorySigningRequest {
             role,
+            cooperative_base: self.cooperative_base()?,
             source: Some(source),
             target,
             transaction: transaction.raw().as_slice().to_vec(),
@@ -889,6 +919,7 @@ pub(crate) mod tests {
             data: Bytes::new(),
         }];
         let terms = FactoryPreparationTerms {
+            cooperative_base_hex: None,
             schema: "morph.factory_preparation_terms.v1".to_string(),
             target_rights: context.rights.clone(),
             context,
@@ -1407,6 +1438,7 @@ pub(crate) mod tests {
             payouts,
             type_scripts_hex: vec![],
             access_manifest_root: canonical_hex(&[10; 32]),
+            reopen_dispute: false,
         };
         let full = terms.build(&cells, 1000).unwrap();
         authorize(&full);

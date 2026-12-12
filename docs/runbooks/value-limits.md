@@ -34,7 +34,7 @@ refunds and wallet withdrawals are released value, not a second custody bundle.
 | `morph.multi_asset_root_funding.v1` | Signed initial exit and exact-transaction root creation authorisation |
 | `morph.multi_asset_splice_funding.v1` | Required signed old recovery, new exit, creation and bridge authorisations, and the exact raw transaction |
 | `morph.factory_transition_package.v1` | Exact transaction and its canonical current Factory transition frame, signatures and localised proofs |
-| `morph.factory_request.v1` | Core-validated exact unsigned parent body and custody, complete target rights, and every supplied child delivery attestation; missing attestations remain visible during review |
+| `morph.factory_request.v2` | Core-validated exact unsigned parent body and custody, complete target rights, and every supplied child delivery attestation; missing attestations remain visible during review |
 
 These are offline evidence checks. Native Factory source ownership and the
 physical input cells still require the separate authenticated source/RPC/VM

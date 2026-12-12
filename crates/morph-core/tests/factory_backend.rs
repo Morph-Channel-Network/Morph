@@ -138,6 +138,7 @@ fn metadata(
         index: 0,
     };
     FactorySigningRequest {
+        cooperative_base: None,
         role: FactorySigningRole::MetadataUpdate,
         source: Some(source.clone()),
         target: Some(target),
@@ -291,6 +292,7 @@ fn escape(
         state_carrier_capacity: source.state_carrier_capacity,
     };
     FactorySigningRequest {
+        cooperative_base: None,
         role: FactorySigningRole::Transition,
         source: Some(source.clone()),
         target: Some(target),

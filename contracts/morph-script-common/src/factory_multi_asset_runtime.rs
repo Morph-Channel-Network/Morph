@@ -14,6 +14,7 @@ use ckb_std::high_level::{
     load_input_out_point, load_script, load_script_hash, load_transaction, load_tx_hash,
     load_witness_args,
 };
+mod succession;
 fn bad<T>() -> Result<T> {
     Err(ScriptError::FactoryMultiAssetPartitionMismatch)
 }
@@ -53,6 +54,15 @@ pub fn reduced_release_evidence() -> Result<Option<Vec<u8>>> {
         .to_opt()
         .map(|data| data.raw_data())
         .filter(|data| data.starts_with(FACTORY_REDUCED_RELEASE_MAGIC))
+        .map(|data| data.to_vec()))
+}
+pub fn succession_evidence() -> Result<Option<Vec<u8>>> {
+    let witness = load_witness_args(0, Source::Input).map_err(encoding)?;
+    Ok(witness
+        .output_type()
+        .to_opt()
+        .map(|data| data.raw_data())
+        .filter(|data| data.starts_with(FACTORY_SUCCESSION_MAGIC))
         .map(|data| data.to_vec()))
 }
 fn state_evidence() -> Result<Vec<u8>> {
@@ -122,6 +132,69 @@ fn no_vault_inputs(manifest: &MultiAssetVaultManifest) -> Result<()> {
     }
     Ok(())
 }
+fn verify_vault_deps(
+    proof: &FactoryMultiAssetStateWitness,
+    factory: &[u8],
+    type_hash: &[u8],
+    tx: &ckb_std::ckb_types::packed::Transaction,
+    origin: Option<&[u8]>,
+) -> Result<()> {
+    let count = proof.manifest().count();
+    let deps = tx.raw().cell_deps();
+    for (i, point) in proof.points().chunks_exact(36).enumerate() {
+        let dep = deps.get(i).ok_or(ScriptError::VaultOutPointMismatch)?;
+        if dep.dep_type().as_slice() != [0]
+            || dep.out_point().as_slice() != point
+            || origin.is_some_and(|hash| &point[..32] != hash)
+        {
+            return Err(ScriptError::VaultOutPointMismatch);
+        }
+    }
+    for dep in deps.into_iter().skip(count) {
+        for point in proof.points().chunks_exact(36) {
+            if dep.out_point().as_slice() == point {
+                return Err(ScriptError::VaultOutPointMismatch);
+            }
+        }
+    }
+    let positions = verify_vault_manifest_set(proof.manifest(), None, Source::CellDep)?;
+    for (i, position) in positions.iter().enumerate().take(count) {
+        if *position != i {
+            return bad();
+        }
+    }
+    check_vault_args(
+        proof.manifest(),
+        &positions,
+        Source::CellDep,
+        factory,
+        type_hash,
+    )
+}
+
+fn verify_dispute_fees(
+    proof: &FactoryMultiAssetStateWitness,
+    tx: &ckb_std::ckb_types::packed::Transaction,
+) -> Result<()> {
+    let reserve = proof.manifest().entry(0)?.lock_hash;
+    let state_lock = load_cell_lock_hash(0, Source::Input).map_err(encoding)?;
+    for (source, count) in [
+        (Source::Input, tx.raw().inputs().len()),
+        (Source::Output, tx.raw().outputs().len()),
+    ] {
+        for i in 1..count {
+            let lock = load_cell_lock_hash(i, source).map_err(encoding)?;
+            if lock == reserve
+                || lock == state_lock
+                || load_cell_type_hash(i, source).map_err(encoding)?.is_some()
+                || !load_cell_data(i, source).map_err(encoding)?.is_empty()
+            {
+                return bad();
+            }
+        }
+    }
+    Ok(())
+}
 fn validate_transaction_bounds(
     transaction: &ckb_std::ckb_types::packed::Transaction,
 ) -> Result<()> {
@@ -143,22 +216,31 @@ pub fn validate_type() -> Result<()> {
     let script = load_script().map_err(encoding)?;
     crate::multi_asset::require_immutable_authority_script(script.as_slice())?;
     let args = script.args().raw_data();
-    let factory = parse_factory_multi_asset_type_args(&args)?;
+    let profile = FactoryTypeProfile::parse(&args)?;
+    let factory = profile.factory_id;
     let type_hash = load_script_hash().map_err(encoding)?;
     let old = group_data(Source::GroupInput)?;
     let new = group_data(Source::GroupOutput)?;
     let witness = load_witness_args(0, Source::Input).map_err(encoding)?;
-    if let Some(raw) = reduced_release_evidence()? {
-        if old.is_none() || new.is_none() || witness.input_type().to_opt().is_some() {
+    let input_type = witness.input_type().to_opt().map(|frame| frame.raw_data());
+    let cooperative = input_type.as_deref();
+    if let Some(raw) = succession_evidence()? {
+        if old.is_some() == new.is_some() || witness.input_type().to_opt().is_some() {
             return bad();
         }
-        return verify_reduced_release(&raw, &type_hash, &transaction);
+        return succession::verify_type(&raw, &script, &transaction);
+    }
+    if let Some(raw) = reduced_release_evidence()? {
+        if old.is_none() || new.is_none() {
+            return bad();
+        }
+        return verify_reduced_release(&raw, &type_hash, &transaction, cooperative);
     }
     if let Some(raw) = materialisation_evidence()? {
-        if old.is_none() || witness.input_type().to_opt().is_some() {
+        if old.is_none() {
             return bad();
         }
-        return verify_materialisation(&raw, &type_hash, &transaction);
+        return verify_materialisation(&raw, &type_hash, &transaction, cooperative);
     }
     if witness.output_type().to_opt().is_some() {
         return bad();
@@ -168,6 +250,7 @@ pub fn validate_type() -> Result<()> {
     match (old.as_deref(), new.as_deref()) {
         (None, Some(data)) => {
             let header = FactoryMultiAssetStateHeader::parse(data)?;
+            profile.validate_header(&header)?;
             proof.validate_header(&header)?;
             if header.factory_id() != factory
                 || header.update_number() != 0
@@ -197,18 +280,19 @@ pub fn validate_type() -> Result<()> {
         (Some(before), Some(after)) => {
             let old = FactoryMultiAssetStateHeader::parse(before)?;
             let new = FactoryMultiAssetStateHeader::parse(after)?;
-            if old.factory_id() != factory || !old.same_identity(&new) {
+            profile.validate_header(&old)?;
+            profile.validate_header(&new)?;
+            if !old.same_identity(&new) {
                 return bad();
             }
             proof.validate_header(&new)?;
             let input_index = actual_state_index(Source::Input, &type_hash)?;
             let output_index = actual_state_index(Source::Output, &type_hash)?;
+            let since: u64 = load_input(0, Source::Input)
+                .map_err(encoding)?
+                .since()
+                .unpack();
             if input_index != 0
-                || load_input(0, Source::Input)
-                    .map_err(encoding)?
-                    .since()
-                    .unpack()
-                    != 0u64
                 || load_cell_capacity(input_index, Source::Input).map_err(encoding)?
                     != load_cell_capacity(output_index, Source::Output).map_err(encoding)?
                 || load_cell_lock_hash(input_index, Source::Input).map_err(encoding)?
@@ -219,43 +303,54 @@ pub fn validate_type() -> Result<()> {
             check_state_lock(output_index, Source::Output, &type_hash)?;
             no_vault_inputs(proof.manifest())?;
             if !old.vaults_are_bound() {
-                if !old.is_activation_to(&new) || proof.kind() != FACTORY_STATE_WITNESS_ACTIVATE {
+                if since != 0
+                    || !old.is_activation_to(&new)
+                    || proof.kind() != FACTORY_STATE_WITNESS_ACTIVATE
+                {
                     return bad();
                 }
-                let tx = load_transaction().map_err(encoding)?;
-                let deps = tx.raw().cell_deps();
                 let state = load_input_out_point(input_index, Source::Input).map_err(encoding)?;
-                for i in 0..proof.manifest().count() {
-                    let dep = deps.get(i).ok_or(ScriptError::VaultOutPointMismatch)?;
-                    if dep.dep_type().as_slice() != [0]
-                        || dep.out_point().as_slice() != &proof.points()[i * 36..(i + 1) * 36]
-                        || dep.out_point().tx_hash() != state.tx_hash()
-                    {
-                        return Err(ScriptError::VaultOutPointMismatch);
-                    }
-                }
-                for dep in deps.into_iter().skip(proof.manifest().count()) {
-                    for point in proof.points().chunks_exact(36) {
-                        if dep.out_point().as_slice() == point {
-                            return Err(ScriptError::VaultOutPointMismatch);
-                        }
-                    }
-                }
-                let positions = verify_vault_manifest_set(proof.manifest(), None, Source::CellDep)?;
-                for (i, position) in positions.iter().enumerate().take(proof.manifest().count()) {
-                    if *position != i {
-                        return bad();
-                    }
-                }
-                check_vault_args(
-                    proof.manifest(),
-                    &positions,
-                    Source::CellDep,
+                verify_vault_deps(
+                    &proof,
                     factory,
                     &type_hash,
+                    &transaction,
+                    Some(state.tx_hash().as_slice()),
                 )?;
+            } else if let Some(required_since) = profile.challenge_since {
+                if output_index != 0 || !old.same_custody(&new) {
+                    return bad();
+                }
+                match proof.kind() {
+                    FACTORY_STATE_WITNESS_BEGIN_DISPUTE
+                        if since == 0
+                            && old.phase() == FactoryPhase::Open
+                            && new.phase() == FactoryPhase::Challenging
+                            && old.same_allocation(&new) => {}
+                    FACTORY_STATE_WITNESS_PUBLISH_VOTE
+                        if since == 0
+                            && old.phase() != FactoryPhase::Selected
+                            && new.phase() == FactoryPhase::Challenging
+                            && old.access_manifest_root() == new.access_manifest_root()
+                            && old.non_interference_digest() == new.non_interference_digest()
+                            && new.update_number() > old.update_number() =>
+                    {
+                        new.verify_dispute_vote(&type_hash, proof.signatures()?)?;
+                    }
+                    FACTORY_STATE_WITNESS_SELECT
+                        if old.phase() == FactoryPhase::Challenging
+                            && new.phase() == FactoryPhase::Selected
+                            && old.same_allocation(&new) =>
+                    {
+                        crate::validate_relative_block_since(since, required_since)?;
+                    }
+                    _ => return bad(),
+                }
+                verify_dispute_fees(&proof, &transaction)?;
+                verify_vault_deps(&proof, factory, &type_hash, &transaction, None)?;
             } else {
-                if proof.kind() != FACTORY_STATE_WITNESS_UPDATE
+                if since != 0
+                    || proof.kind() != FACTORY_STATE_WITNESS_UPDATE
                     || !old.same_custody(&new)
                     || new.update_number() <= old.update_number()
                 {
@@ -272,7 +367,34 @@ pub fn validate_type() -> Result<()> {
     Ok(())
 }
 
-fn authenticate_source(intent: &FactoryMaterialisationSource, type_hash: &[u8]) -> Result<Vec<u8>> {
+fn authorize_source(
+    profile: &FactoryTypeProfile,
+    live: &FactoryMultiAssetStateHeader,
+    cooperative: Option<&[u8]>,
+) -> Result<()> {
+    match cooperative {
+        Some(raw) => {
+            validate_factory_cooperative_base(profile, live, &parse_factory_cooperative_base(raw)?)
+        }
+        None => profile.validate_exact_source(live),
+    }
+}
+
+fn operation_digest(exact: [u8; 32], cooperative: Option<&[u8]>) -> Result<[u8; 32]> {
+    match cooperative {
+        Some(raw) => Ok(factory_cooperative_digest(
+            &parse_factory_cooperative_base(raw)?,
+            &exact,
+        )),
+        None => Ok(exact),
+    }
+}
+
+fn authenticate_source(
+    intent: &FactoryMaterialisationSource,
+    type_hash: &[u8],
+    cooperative: Option<&[u8]>,
+) -> Result<Vec<u8>> {
     if actual_state_index(Source::Input, type_hash)? != 0
         || load_input_out_point(0, Source::Input)
             .map_err(encoding)?
@@ -298,6 +420,7 @@ fn authenticate_source(intent: &FactoryMaterialisationSource, type_hash: &[u8]) 
     }
     let data = load_cell_data(0, Source::Input).map_err(encoding)?;
     let old = FactoryMultiAssetStateHeader::parse(&data)?;
+    authorize_source(&FactoryTypeProfile::parse(&args)?, &old, cooperative)?;
     if !old.vaults_are_bound()
         || old.chain_id() != intent.chain_id()
         || old.factory_id() != intent.factory_id()
@@ -317,6 +440,7 @@ fn verify_materialisation(
     raw: &[u8],
     type_hash: &[u8],
     tx: &ckb_std::ckb_types::packed::Transaction,
+    cooperative: Option<&[u8]>,
 ) -> Result<()> {
     let proof = FactoryMaterialisationWitness::parse(raw)?;
     let intent = proof.intent();
@@ -325,9 +449,9 @@ fn verify_materialisation(
     {
         return bad();
     }
-    let old_data = authenticate_source(&intent.source_context(), type_hash)?;
+    let old_data = authenticate_source(&intent.source_context(), type_hash, cooperative)?;
     let old = FactoryMultiAssetStateHeader::parse(&old_data)?;
-    proof.verify()?;
+    proof.verify_digest(&operation_digest(intent.signing_digest(), cooperative)?)?;
     verify_materialisation_cells(intent, &old, type_hash, tx)
 }
 
@@ -368,6 +492,7 @@ fn verify_materialisation_cells(
         let data = load_cell_data(0, Source::Output).map_err(encoding)?;
         let new = FactoryMultiAssetStateHeader::parse(&data)?;
         if !old.same_identity(&new)
+            || old.phase() != new.phase()
             || new.update_number()
                 != old
                     .update_number()
@@ -527,17 +652,24 @@ pub fn validate_vault_gate(raw: &[u8], factory: &[u8], type_hash: &[u8]) -> Resu
     let transaction = load_transaction().map_err(encoding)?;
     validate_transaction_bounds(&transaction)?;
     let witness = load_witness_args(0, Source::Input).map_err(encoding)?;
-    if witness.input_type().to_opt().is_some()
-        || witness
-            .output_type()
-            .to_opt()
-            .as_ref()
-            .map(|frame| frame.raw_data().as_ref() == raw)
-            != Some(true)
+    if witness
+        .output_type()
+        .to_opt()
+        .as_ref()
+        .map(|frame| frame.raw_data().as_ref() == raw)
+        != Some(true)
     {
         return bad();
     }
     let transaction_hash = load_tx_hash().map_err(encoding)?;
+    let input_type = witness.input_type().to_opt().map(|frame| frame.raw_data());
+    let cooperative = input_type.as_deref();
+    if raw.starts_with(FACTORY_SUCCESSION_MAGIC) {
+        if cooperative.is_some() {
+            return bad();
+        }
+        return succession::verify_vault(raw, factory, type_hash);
+    }
     if raw.starts_with(FACTORY_REDUCED_RELEASE_MAGIC) {
         if raw.len() >= 12
             && crate::read_u16(raw, 10) == FactoryTransitionOperation::ReducedChild as u16
@@ -546,12 +678,13 @@ pub fn validate_vault_gate(raw: &[u8], factory: &[u8], type_hash: &[u8]) -> Resu
             let source = view.source_context()?;
             if transaction_hash.as_slice() != &raw[72..104]
                 || transaction_hash != view.transaction_hash()
+                || cooperative.is_some()
                 || source.factory_id() != factory
                 || load_script_hash().map_err(encoding)? != source.source().entry(0)?.lock_hash
             {
                 return bad();
             }
-            authenticate_source(&source, type_hash)?;
+            authenticate_source(&source, type_hash, None)?;
             return Ok(());
         }
         let proof = FactoryReducedReleaseWitness::parse(raw)?;
@@ -561,7 +694,7 @@ pub fn validate_vault_gate(raw: &[u8], factory: &[u8], type_hash: &[u8]) -> Resu
         {
             return bad();
         }
-        authenticate_reduced_source(&proof, type_hash)?;
+        authenticate_reduced_source(&proof, type_hash, cooperative)?;
         return Ok(());
     }
     let view = FactoryMaterialisationView::parse(raw)?;
@@ -572,7 +705,7 @@ pub fn validate_vault_gate(raw: &[u8], factory: &[u8], type_hash: &[u8]) -> Resu
     {
         return bad();
     }
-    authenticate_source(&source, type_hash)?;
+    authenticate_source(&source, type_hash, cooperative)?;
     Ok(())
 }
 pub fn verify_child_creation<'a>(
@@ -643,6 +776,7 @@ pub fn verify_child_creation<'a>(
 fn authenticate_reduced_source(
     proof: &FactoryReducedReleaseWitness,
     type_hash: &[u8],
+    cooperative: Option<&[u8]>,
 ) -> Result<()> {
     if actual_state_index(Source::Input, type_hash)? != 0
         || load_input_out_point(0, Source::Input)
@@ -666,8 +800,15 @@ fn authenticate_reduced_source(
         .map_err(encoding)?
         .ok_or(ScriptError::StateCellMissing)?;
     crate::multi_asset::require_immutable_authority_script(ty.as_slice())?;
-    if parse_factory_multi_asset_type_args(&ty.args().raw_data())? != proof.before().factory_id()
-        || blake2b256(&[ty.as_slice()]).as_slice() != type_hash
+    if cooperative.is_some() && !proof.operation().is_full() {
+        return bad();
+    }
+    authorize_source(
+        &FactoryTypeProfile::parse(&ty.args().raw_data())?,
+        &proof.before(),
+        cooperative,
+    )?;
+    if blake2b256(&[ty.as_slice()]).as_slice() != type_hash
         || proof.factory_lock_script()[85..117] != *type_hash
     {
         return bad();
@@ -679,9 +820,10 @@ fn verify_reduced_release(
     raw: &[u8],
     type_hash: &[u8],
     tx: &ckb_std::ckb_types::packed::Transaction,
+    cooperative: Option<&[u8]>,
 ) -> Result<()> {
     let proof = FactoryReducedReleaseWitness::parse(raw)?;
-    authenticate_reduced_source(&proof, type_hash)?;
+    authenticate_reduced_source(&proof, type_hash, cooperative)?;
     if load_tx_hash().map_err(encoding)?.as_slice() != proof.transaction_hash()
         || actual_state_index(Source::Output, type_hash)? != 0
         || load_cell_data(0, Source::Output)
@@ -695,7 +837,7 @@ fn verify_reduced_release(
         return bad();
     }
     check_state_lock(0, Source::Output, type_hash)?;
-    proof.verify()?;
+    proof.verify_digest(&operation_digest(proof.signing_digest(), cooperative)?)?;
     if let Some(intent) = proof.child_intent() {
         return verify_materialisation_cells(intent, proof.before(), type_hash, tx);
     }

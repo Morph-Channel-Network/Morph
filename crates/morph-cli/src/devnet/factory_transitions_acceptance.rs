@@ -89,6 +89,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: Context<'_>) -> Result<Value> {
     let before = public_context(&context.sessions[0], &before_path)?;
     let funder = fee_wallet(rpc, options, 0)?;
     let metadata = FactoryPreparationTerms {
+        cooperative_base_hex: None,
         schema: "morph.factory_preparation_terms.v1".to_string(),
         context: before.clone(),
         intent: FactoryPreparationOperation::Metadata {
@@ -131,6 +132,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: Context<'_>) -> Result<Value> {
     let alice = parse_privkey(&options.alice_private_key)
         .map_err(|_| anyhow!("invalid acceptance Alice key"))?;
     let escape = FactoryPreparationTerms {
+        cooperative_base_hex: None,
         schema: metadata.schema.clone(),
         context: before.clone(),
         intent: FactoryPreparationOperation::ReducedRelease {
@@ -195,6 +197,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: Context<'_>) -> Result<Value> {
     let mut deposit_rights = alice_context.rights.clone();
     deposit_rights[0].quantity = "46100000000".to_string();
     let deposit = FactoryPreparationTerms {
+        cooperative_base_hex: None,
         schema: metadata.schema,
         context: alice_context,
         intent: FactoryPreparationOperation::ReducedDeposit {
@@ -232,6 +235,7 @@ fn qualify_state_updates(
         &directory.join("before-metadata.json"),
     )?;
     let metadata = FactoryPreparationTerms {
+        cooperative_base_hex: None,
         schema: "morph.factory_preparation_terms.v1".to_string(),
         context: before.clone(),
         intent: FactoryPreparationOperation::Metadata {
@@ -269,6 +273,7 @@ fn qualify_state_updates(
         }
         ensure!(changed == count, "missing precommitted native rights");
         let terms = FactoryPreparationTerms {
+            cooperative_base_hex: None,
             schema: metadata.schema.clone(),
             context: before,
             intent: FactoryPreparationOperation::ReducedRights { participant },
@@ -322,7 +327,7 @@ pub(crate) fn refresh_peer(
     refresh_member(rpc, context, operation, 1)
 }
 
-fn refresh_member(
+pub(super) fn refresh_member(
     rpc: &CkbRpcClient,
     context: &Context<'_>,
     operation: &Value,

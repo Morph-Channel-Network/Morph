@@ -138,6 +138,7 @@ pub fn fixture_with_unlisted_change(
         content_root: source.commitment().unwrap(),
         outpoint_root: multi_asset_outpoint_commitment(&source, &points).unwrap(),
         vault_count: 2,
+        phase: morph_script_common::factory_multi_asset::FactoryPhase::Open,
     };
     let after = FactoryMultiAssetHeaderFields {
         update_number: 3,

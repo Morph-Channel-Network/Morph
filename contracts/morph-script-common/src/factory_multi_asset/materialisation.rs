@@ -526,8 +526,11 @@ impl<'a> FactoryMaterialisationWitness<'a> {
         Ok(())
     }
     pub fn verify(&self) -> Result<()> {
+        self.verify_digest(&self.intent.signing_digest())
+    }
+    pub fn verify_digest(&self, digest: &[u8; 32]) -> Result<()> {
         self.validate_public_contents()?;
-        crate::verify_factory_signatures_for_digest(&self.intent.signing_digest(), &self.factory)
+        crate::verify_factory_signatures_for_digest(digest, &self.factory)
     }
 }
 

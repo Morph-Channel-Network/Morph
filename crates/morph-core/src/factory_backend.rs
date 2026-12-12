@@ -138,11 +138,10 @@ impl FactoryCustody {
         let state_lock = canonical_script(&self.state_lock)?;
         let vault_lock = canonical_script(&self.vault_lock)?;
         let type_args = state_type.args().raw_data();
-        let factory_id = wire::parse_factory_multi_asset_type_args(&type_args)?;
+        wire::FactoryTypeProfile::parse(&type_args)?.validate_header(&header)?;
         let type_hash = state_type.calc_script_hash();
         let reserve_args = vault_lock.args().raw_data();
-        if factory_id != header.factory_id()
-            || state_lock.args().raw_data().as_ref() != type_hash.as_slice()
+        if state_lock.args().raw_data().as_ref() != type_hash.as_slice()
             || reserve_args.len() != 64
             || &reserve_args[..32] != header.factory_id()
             || &reserve_args[32..] != type_hash.as_slice()
@@ -637,6 +636,9 @@ pub struct FactorySigningRequest {
     pub transaction: Vec<u8>,
     /// Current MORPHFS/MORPHFM/transition frame with zero Factory signatures.
     pub witness: Vec<u8>,
+    /// Latest jointly signed allocation used by an immediate physical operation.
+    #[serde(deserialize_with = "required_factory_option")]
+    pub cooperative_base: Option<Vec<u8>>,
     pub target_rights: Vec<FactoryRight>,
     pub deliveries: Vec<FactoryChildDeliveryReceipt>,
 }
@@ -762,6 +764,9 @@ impl FactorySigningRequest {
         bytes.push(self.role.tag());
         bytes.extend_from_slice(&self.transaction_hash()?);
         bytes.extend_from_slice(&blake2b256(&self.witness));
+        if let Some(base) = &self.cooperative_base {
+            bytes.extend_from_slice(&blake2b256(base));
+        }
         // Complete sorted rights are committed by the target State root;
         // delivery signatures attest the same public terms and may be retried.
         Ok(blake2b256(&bytes))
@@ -769,31 +774,43 @@ impl FactorySigningRequest {
     pub fn signing_digest(&self) -> FactoryBackendResult<Bytes32> {
         let raw = self.raw_transaction()?;
         let hash = raw.calc_tx_hash().unpack();
-        match self.role {
+        let exact = match self.role {
             FactorySigningRole::RootFunding => {
                 let data = raw
                     .outputs_data()
                     .get(0)
                     .ok_or(FactoryBackendError::InvalidTransaction)?
                     .raw_data();
-                Ok(wire::FactoryMultiAssetStateHeader::parse(&data)?
-                    .root_funding_signing_digest(&hash)?)
+                wire::FactoryMultiAssetStateHeader::parse(&data)?
+                    .root_funding_signing_digest(&hash)?
             }
-            FactorySigningRole::MetadataUpdate => Ok(self
+            FactorySigningRole::MetadataUpdate => self
                 .target
                 .as_ref()
                 .ok_or(FactoryBackendError::InvalidCustody)?
                 .state()?
-                .update_signing_digest(&hash)?),
+                .update_signing_digest(&hash)?,
             FactorySigningRole::Materialisation => {
-                Ok(wire::FactoryMaterialisationWitness::parse(&self.witness)?
+                wire::FactoryMaterialisationWitness::parse(&self.witness)?
                     .intent()
-                    .signing_digest())
+                    .signing_digest()
             }
             FactorySigningRole::Transition => {
-                Ok(wire::FactoryReducedReleaseWitness::parse(&self.witness)?.signing_digest())
+                wire::FactoryReducedReleaseWitness::parse(&self.witness)?.signing_digest()
             }
-        }
+        };
+        Ok(match &self.cooperative_base {
+            Some(raw) => wire::factory_cooperative_digest(
+                &wire::FactoryMultiAssetStateHeader::parse(raw)?,
+                &exact,
+            ),
+            None => exact,
+        })
+    }
+    pub fn cooperative_input_type(&self) -> Option<Vec<u8>> {
+        self.cooperative_base
+            .as_ref()
+            .map(|base| [wire::FACTORY_COOPERATIVE_MAGIC.as_slice(), base].concat())
     }
     fn children(&self) -> FactoryBackendResult<Option<PublicChildren<'_>>> {
         Ok(match self.role {
@@ -968,10 +985,35 @@ impl FactorySigningRequest {
         let raw = self.raw_transaction()?;
         let source = self.source.as_ref();
         let target = self.target.as_ref();
+        if self.cooperative_base.is_some()
+            && (source.is_none()
+                || !matches!(
+                    self.role,
+                    FactorySigningRole::Materialisation | FactorySigningRole::Transition
+                ))
+        {
+            return Err(FactoryBackendError::WrongRole);
+        }
         if let Some(source) = source {
             source.validate()?;
             if source.state()?.participants_commitment() != member_commitment {
                 return Err(FactoryBackendError::InvalidMembers);
+            }
+            let state_type = canonical_script(&source.state_type)?;
+            let args = state_type.args().raw_data();
+            let profile = wire::FactoryTypeProfile::parse(&args)?;
+            if self.role == FactorySigningRole::MetadataUpdate && profile.challenge_since.is_some()
+            {
+                return Err(FactoryBackendError::WrongRole);
+            }
+            if let Some(base) = &self.cooperative_base {
+                wire::validate_factory_cooperative_base(
+                    &profile,
+                    &source.state()?,
+                    &wire::FactoryMultiAssetStateHeader::parse(base)?,
+                )?;
+            } else {
+                profile.validate_exact_source(&source.state()?)?;
             }
         }
         if let Some(target) = target {
@@ -983,6 +1025,9 @@ impl FactorySigningRequest {
                 return Err(FactoryBackendError::InvalidCustody);
             }
             validate_factory_initial_rights(members, &target.manifest, &self.target_rights)?;
+            if target.challenge_since()?.is_some() {
+                crate::validate_dispute_claim_backing(&target.manifest, &self.target_rights)?;
+            }
             if factory_right_sparse_root(&self.target_rights)
                 .map_err(|_| FactoryBackendError::InvalidRights)?
                 != target.state()?.state_root()
@@ -1074,6 +1119,9 @@ impl FactorySigningRequest {
                 let source = source.ok_or(FactoryBackendError::InvalidCustody)?;
                 let target = target.ok_or(FactoryBackendError::InvalidCustody)?;
                 let frame = wire::FactoryReducedReleaseWitness::parse(&self.witness)?;
+                if self.cooperative_base.is_some() && !frame.operation().is_full() {
+                    return Err(FactoryBackendError::WrongRole);
+                }
                 frame.validate_transition()?;
                 for index in 0..frame.signature_count() {
                     if frame.signature(index)?.iter().any(|byte| *byte != 0) {
@@ -1155,7 +1203,13 @@ impl FactorySigningRequest {
                 witness.input_type().to_opt()
             }
             FactorySigningRole::Materialisation | FactorySigningRole::Transition => {
-                if witness.input_type().to_opt().is_some() {
+                if witness
+                    .input_type()
+                    .to_opt()
+                    .as_ref()
+                    .map(|input| input.raw_data().to_vec())
+                    != self.cooperative_input_type()
+                {
                     return Err(FactoryBackendError::WrongRole);
                 }
                 witness.output_type().to_opt()
@@ -1253,7 +1307,8 @@ impl FactorySigningRequest {
                     authorization,
                     &keys,
                 )?;
-                wire::FactoryMaterialisationWitness::parse(&encoded)?.verify()?;
+                wire::FactoryMaterialisationWitness::parse(&encoded)?
+                    .verify_digest(&self.signing_digest()?)?;
                 encoded
             }
             FactorySigningRole::Transition => {
@@ -1267,7 +1322,14 @@ impl FactorySigningRequest {
                             .map_err(|_| FactoryBackendError::InvalidSignature)
                     })
                     .collect::<FactoryBackendResult<Vec<[u8; 64]>>>()?;
-                crate::authorize_factory_transition(&self.witness, &signatures)?
+                let mut encoded = self.witness.clone();
+                wire::FactoryReducedReleaseWitness::parse(&self.witness)?
+                    .write_signatures_with_digest(
+                        &signatures,
+                        &self.signing_digest()?,
+                        &mut encoded,
+                    )?;
+                encoded
             }
         })
     }
@@ -1524,7 +1586,10 @@ struct FactoryJournalSnapshot {
     #[serde(deserialize_with = "required_factory_option")]
     active_request: Option<Bytes32>,
     requests: Vec<FactoryJournalRequest>,
+    disputes: Vec<dispute_journal::DisputeHistory>,
 }
+
+mod dispute_journal;
 
 /// One independent participant's monotonic authority journal. Reservations are
 /// keyed by the EXACT source State OutPoint, across ALL roles/numbers. Ordinary
@@ -1580,6 +1645,7 @@ impl FactorySignerJournal {
                 replacement_of: None,
                 signatures: vec![],
             }],
+            disputes: vec![],
         })
     }
     /// Guarded import/handoff only. Native operational commands must establish
@@ -1599,6 +1665,7 @@ impl FactorySignerJournal {
             observed: vec![FactoryObservedCustody { custody, rights }],
             active_request: None,
             requests: vec![],
+            disputes: vec![],
         })
     }
     pub fn validate(&self) -> FactoryBackendResult<()> {
@@ -1731,6 +1798,7 @@ impl FactorySignerJournal {
                 return Err(FactoryBackendError::WrongContext);
             }
         }
+        self.validate_disputes()?;
         Ok(())
     }
     fn validate_observed(
@@ -1743,6 +1811,9 @@ impl FactorySignerJournal {
             return Err(FactoryBackendError::InvalidCustody);
         }
         validate_factory_initial_rights(&self.snapshot.members, &custody.manifest, rights)?;
+        if custody.challenge_since()?.is_some() {
+            crate::validate_dispute_claim_backing(&custody.manifest, rights)?;
+        }
         if factory_right_sparse_root(rights).map_err(|_| FactoryBackendError::InvalidRights)?
             != custody.state()?.state_root()
         {
@@ -1755,6 +1826,9 @@ impl FactorySignerJournal {
     }
     pub fn local_participant(&self) -> Bytes32 {
         self.snapshot.local_participant
+    }
+    pub fn authority_identity(&self) -> &FactoryCustody {
+        &self.snapshot.identity
     }
     pub fn current(&self) -> Option<&FactoryCustody> {
         let point = self.snapshot.current.as_ref()?;
@@ -1940,6 +2014,11 @@ impl FactorySignerJournal {
         }
         let request = &self.entry(id)?.request;
         if !self.request_uses_current(request) {
+            return Err(FactoryBackendError::WrongContext);
+        }
+        if let Some(base) = &request.cooperative_base
+            && base.as_slice() != self.cooperative_base()?
+        {
             return Err(FactoryBackendError::WrongContext);
         }
         if !request

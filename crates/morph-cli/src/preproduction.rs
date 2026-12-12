@@ -99,6 +99,8 @@ pub struct OperatorRequirements {
 #[serde(deny_unknown_fields)]
 pub struct FactoryLimits {
     pub participant_count: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_three_member_departure: bool,
     pub asset_scope: String,
     pub reduced_right_counts: Vec<u32>,
     pub max_active_factories: u32,
@@ -470,18 +472,20 @@ fn is_iso_date(value: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
+pub(crate) fn test_envelope() -> PreproductionEnvelope {
+    let mut envelope: PreproductionEnvelope = serde_json::from_str(include_str!(
+        "../../../release/factory-preproduction/envelope.json"
+    ))
+    .unwrap();
+    envelope.effective_unix = 1;
+    envelope.review_by_unix = u64::MAX;
+    envelope
+}
 
-    fn fixture() -> PreproductionEnvelope {
-        let mut envelope: PreproductionEnvelope = serde_json::from_str(include_str!(
-            "../../../release/factory-preproduction/envelope.json"
-        ))
-        .unwrap();
-        envelope.effective_unix = 1;
-        envelope.review_by_unix = u64::MAX;
-        envelope
-    }
+#[cfg(test)]
+mod tests {
+    use super::test_envelope as fixture;
+    use super::*;
 
     #[test]
     fn accepts_local_devnet_rules_without_release_or_production_admission() {

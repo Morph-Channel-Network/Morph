@@ -16,11 +16,24 @@ use crate::factory_packets::{FactorySignatureReceipt, StoredFactoryRequest, read
 use crate::multi_asset_packages::{canonical_hex, read_bounded_json};
 use crate::persistence::{lock_private_path, write_private_atomic, write_private_immutable};
 
-const SCHEMA: &str = "morph.factory_signer_session.v1";
+const SCHEMA: &str = "morph.factory_signer_session.v3";
 const MAX_JOURNAL_BYTES: usize = 16 * 1024 * 1024;
+pub(super) mod dispute;
+pub(super) mod succession;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum FactorySessionCommand {
+    /// Exchange and sign fee-independent Factory allocation proposals.
+    Dispute {
+        #[command(subcommand)]
+        command: dispute::DisputeSessionCommand,
+    },
+    /// Prepare durable recovery and authorize an exact voluntary departure.
+    #[cfg(feature = "devnet")]
+    Succession {
+        #[command(subcommand)]
+        command: succession::SuccessionSessionCommand,
+    },
     /// Create one participant's authority at a stable path for exact root terms.
     Init {
         #[arg(long)]
@@ -126,6 +139,8 @@ struct FactorySession {
     max_fee: u64,
     admission_config: PathBuf,
     admission_config_hash: Bytes32,
+    successions: Vec<succession::Reservation>,
+    successor: Option<succession::Handoff>,
 }
 impl FactorySession {
     fn validate(&self) -> Result<()> {
@@ -141,6 +156,18 @@ impl FactorySession {
         );
         ensure!(self.max_fee > 0, "Factory maximum fee must be positive");
         self.journal.validate()?;
+        let mut sources = std::collections::BTreeSet::new();
+        for departure in &self.successions {
+            let point = departure.source()?;
+            ensure!(
+                sources.insert((point.tx_hash, point.index)),
+                "duplicate Factory succession source"
+            );
+            departure.validate(&self.journal.local_participant())?;
+        }
+        if let Some(successor) = &self.successor {
+            successor.validate(&self.journal)?;
+        }
         Ok(())
     }
     fn save(&self, path: &Path) -> Result<()> {
@@ -161,6 +188,14 @@ impl FactorySession {
     }
     fn admit(&self, request: &FactorySigningRequest) -> Result<()> {
         self.verify_admission_binding()?;
+        if let Some(source) = &request.source {
+            for departure in &self.successions {
+                ensure!(
+                    departure.source()? != source.state_out_point,
+                    "Factory source already reserved for an exact voluntary departure"
+                );
+            }
+        }
         crate::value_limit::read_value_limit_policy(&self.policy)?
             .enforce(&ValueSubject::from_factory_request(request)?)?;
         crate::factory_artifacts::validate_request_artifacts(request, &self.contracts_dir)?;
@@ -213,6 +248,7 @@ pub(crate) fn authorized_transaction(
         }
         FactorySigningRole::Materialisation | FactorySigningRole::Transition => {
             packed::WitnessArgs::new_builder()
+                .input_type(request.cooperative_input_type().map(Bytes::from).pack())
                 .output_type(Some(Bytes::from(authorization)).pack())
                 .build()
         }
@@ -257,6 +293,8 @@ pub(crate) fn run(path: &Path, command: FactorySessionCommand) -> Result<Value> 
             max_fee,
             admission_config,
             admission_config_hash,
+            successions: vec![],
+            successor: None,
         };
         session.admit(&request)?;
         session.save(path)?;
@@ -266,6 +304,11 @@ pub(crate) fn run(path: &Path, command: FactorySessionCommand) -> Result<Value> 
     session.validate()?;
     match command {
         FactorySessionCommand::Init { .. } => unreachable_command(),
+        FactorySessionCommand::Dispute { command } => dispute::run(path, &mut session, command),
+        #[cfg(feature = "devnet")]
+        FactorySessionCommand::Succession { command } => {
+            succession::run(path, &mut session, command)
+        }
         FactorySessionCommand::Inspect => session.inspect(),
         FactorySessionCommand::ExportContext { output } => {
             let context =
@@ -596,6 +639,8 @@ mod tests {
                 max_fee: 100_000_000,
                 admission_config: directory.0.join("unused-core-test-admission.json"),
                 admission_config_hash: [1; 32],
+                successions: vec![],
+                successor: None,
             };
             session
                 .save(&directory.0.join("authority").join(format!("{seed}.json")))

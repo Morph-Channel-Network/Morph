@@ -49,7 +49,7 @@ pub struct FactoryMultiAssetReducedRelease {
 fn invalid<T>() -> MultiAssetResult<T> {
     Err(ScriptError::FactoryReducedProofEncoding.into())
 }
-fn encode_right(raw: &mut Vec<u8>, right: &FactoryRight) {
+pub(crate) fn encode_right(raw: &mut Vec<u8>, right: &FactoryRight) {
     raw.extend_from_slice(&right.id.participant);
     raw.extend_from_slice(&right.id.subchannel);
     raw.push(match right.id.kind {

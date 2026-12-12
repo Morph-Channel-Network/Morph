@@ -17,22 +17,22 @@
       "name": "morph-state-type",
       "file": "morph-state-type",
       "deployment_scope": "controlled_devnet",
-      "size_bytes": 200488,
-      "ckb_data_hash": "0x3d493ceb14cb6418cb4678146650e5579a3b5f9e8c97467d62e07c2088635a4c"
+      "size_bytes": 200640,
+      "ckb_data_hash": "0x64fda5f3cce3872c915a71c6eeef7ec7363a5d8f4072760e28c3e996a78148ee"
     },
     {
       "name": "morph-factory-type",
       "file": "morph-factory-type",
       "deployment_scope": "controlled_devnet",
-      "size_bytes": 241840,
-      "ckb_data_hash": "0x0b0dece998e254eb038714a7f8e2ec48279df35162a99b87ed91ebc24d09d1d9"
+      "size_bytes": 278608,
+      "ckb_data_hash": "0x5f974de33fb6872537c63c3e8c25231ec57a40b852cf77ca422f920a6e82af78"
     },
     {
       "name": "morph-factory-vault-lock",
       "file": "morph-factory-vault-lock",
       "deployment_scope": "controlled_devnet",
-      "size_bytes": 105344,
-      "ckb_data_hash": "0x8a5c4ebedce4429af6a72f0c83e8776519f305afec6afd853396b1533567a4ac"
+      "size_bytes": 111312,
+      "ckb_data_hash": "0xf4b95d9f8981956c5fbbd97e979bd3b122b41482e6d978c74027271fcf5b8642"
     },
     {
       "name": "morph-vault-lock",

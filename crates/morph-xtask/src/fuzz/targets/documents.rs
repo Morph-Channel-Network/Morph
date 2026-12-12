@@ -144,7 +144,7 @@ fn canonical(document: &Value) -> Result<Value> {
         Some("morph.multi_asset_splice_funding.v1") => {
             typed::<multi_asset_splice_transaction::SpliceFundingExport>(document)?
         }
-        Some("morph.factory_request.v1") => {
+        Some("morph.factory_request.v2") => {
             typed::<factory_packets::StoredFactoryRequest>(document)?
         }
         Some("morph.factory_transition_package.v1") => {
@@ -195,7 +195,7 @@ pub(super) fn check(bytes: &[u8], signatures: bool) -> Result<bool> {
             .receipt
             .as_ref()
             .ok_or_else(|| anyhow::anyhow!("accepted missing receipt"))?;
-        let receipt = if case.document["schema"] == "morph.factory_request.v1" {
+        let receipt = if case.document["schema"] == "morph.factory_request.v2" {
             typed::<factory_packets::FactorySignatureReceipt>(receipt)?
         } else {
             typed::<multi_asset_signatures::SignatureMessage>(receipt)?

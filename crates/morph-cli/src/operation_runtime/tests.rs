@@ -92,7 +92,15 @@ fn unknown_reply_is_durable_and_restart_needs_fresh_observation() {
     let mut tracker = Tracker::open(&path, spec).unwrap();
     assert!(tracker.broadcast().is_err());
     assert_eq!(tracker.reconcile().unwrap().status, Status::Unknown);
-    assert!(tracker.broadcast().is_err()); // retry cadence, not a new authorization
+    let before_retry = tracker.record.as_ref().unwrap().last_broadcast_ms + RETRY_DELAY_MS - 1;
+    let rejected = tracker
+        .broadcast_with_clock(|| Ok(before_retry))
+        .unwrap_err();
+    assert!(
+        rejected
+            .to_string()
+            .contains("operation retry budget/cadence exhausted")
+    );
 }
 #[test]
 fn canonical_depth_orphan_and_spent_input_never_trust_old_success() {
