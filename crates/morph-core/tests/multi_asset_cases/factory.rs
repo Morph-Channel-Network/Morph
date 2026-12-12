@@ -167,18 +167,22 @@ fn factory_public_fuzz_corpus_matches_current_encoders() {
             factory::FACTORY_STATE_WITNESS_ROOT,
             factory::FACTORY_STATE_WITNESS_ACTIVATE,
             factory::FACTORY_STATE_WITNESS_UPDATE,
+            factory::FACTORY_STATE_WITNESS_BEGIN_DISPUTE,
+            factory::FACTORY_STATE_WITNESS_PUBLISH_VOTE,
+            factory::FACTORY_STATE_WITNESS_SELECT,
         ] {
             // FS corpus exercises framing, not authority: these are FM-domain
-            // signatures, deliberately not valid root/update approvals.
+            // signatures, deliberately not valid root, update or vote approvals.
             let points = if kind == factory::FACTORY_STATE_WITNESS_ROOT {
                 &[][..]
             } else {
                 &plan.source_outpoints
             };
-            let signatures = if kind == factory::FACTORY_STATE_WITNESS_ACTIVATE {
-                &[][..]
-            } else {
-                &authorization
+            let signatures = match kind {
+                factory::FACTORY_STATE_WITNESS_ACTIVATE
+                | factory::FACTORY_STATE_WITNESS_BEGIN_DISPUTE
+                | factory::FACTORY_STATE_WITNESS_SELECT => &[][..],
+                _ => &authorization,
             };
             frames.push(serde_json::json!({
                 "target": "factory-state", "kind": kind, "assets": assets, "members": members,
