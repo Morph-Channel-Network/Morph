@@ -961,18 +961,62 @@ pub(crate) fn observe_custody(
         })
         .context("canonical Factory has no initial admission history")?;
     ensure!(
-        history
-            .requests
-            .iter()
-            .any(|request| request.target.as_ref().is_some_and(|target| {
-                let mut expected = target.clone();
-                expected.state_out_point = custody.state_out_point.clone();
-                &expected == custody
-            })),
+        history.observed.contains(custody)
+            || history
+                .requests
+                .iter()
+                .any(|request| request.target.as_ref().is_some_and(|target| {
+                    let mut expected = target.clone();
+                    expected.state_out_point = custody.state_out_point.clone();
+                    &expected == custody
+                })),
         "canonical custody was not reserved by this pilot; recover the complete initial admission ledger"
     );
     if !history.observed.contains(custody) {
         history.observed.push(custody.clone());
+    }
+    history.active = true;
+    admission.save(&ledger)
+}
+
+/// The operator has verified the canonical phase transition and live output.
+/// The original admission still owns the unchanged Vault set and exposure.
+#[cfg(feature = "devnet")]
+pub(crate) fn observe_dispute_custody(
+    config: &Path,
+    contracts: &Path,
+    source: &FactoryCustody,
+    output: &FactoryCustody,
+) -> Result<()> {
+    use morph_script_common::factory_multi_asset::FactoryPhase;
+    let before = source.state()?;
+    let after = output.state()?;
+    ensure!(
+        source.challenge_since()?.is_some()
+            && source.identity_matches(output)?
+            && before.same_custody(&after)
+            && source.manifest == output.manifest
+            && source.state_carrier_capacity == output.state_carrier_capacity
+            && matches!(
+                after.phase(),
+                FactoryPhase::Challenging | FactoryPhase::Selected
+            ),
+        "Factory dispute changed admitted custody"
+    );
+    let admission = Admission::load(config, contracts)?;
+    let _lock = lock_private_path(&admission.config.ledger)?;
+    let mut ledger = admission.load_ledger()?;
+    let history = ledger
+        .factories
+        .iter_mut()
+        .find(|history| before.factory_id() == history.factory_id)
+        .context("canonical Factory has no initial admission history")?;
+    ensure!(
+        history.observed.contains(source),
+        "Factory dispute source was not observed by this pilot"
+    );
+    if !history.observed.contains(output) {
+        history.observed.push(output.clone());
     }
     history.active = true;
     admission.save(&ledger)

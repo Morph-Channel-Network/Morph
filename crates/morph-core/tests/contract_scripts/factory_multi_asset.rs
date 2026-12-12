@@ -5,6 +5,9 @@ use morph_core::{
 };
 use morph_script_common::factory_multi_asset as factory;
 
+#[path = "factory_succession.rs"]
+mod succession;
+
 fn factory_auth(digest: &[u8; 32], n: u8) -> Vec<FactoryParticipantSignature> {
     (1..=n)
         .map(|seed| {
@@ -94,6 +97,18 @@ fn build_factory_profile(
     n: u8,
     maximum_scripts: bool,
 ) -> FactoryFixture {
+    build_factory_profile_with_delay(typed, plain, child_count, retain, n, maximum_scripts, None)
+}
+
+fn build_factory_profile_with_delay(
+    typed: usize,
+    plain: bool,
+    child_count: usize,
+    retain: bool,
+    n: u8,
+    maximum_scripts: bool,
+    dispute_since: Option<u64>,
+) -> FactoryFixture {
     let mut template = build_profile(typed, false, plain, maximum_scripts);
     if maximum_scripts {
         let mut types = (0..typed)
@@ -155,13 +170,15 @@ fn build_factory_profile(
         .previous_output(root_wallet)
         .build();
     let id = derived_funding_anchor(&first, 0);
-    let factory_type = deploy_contract(
-        &mut template.context,
-        "morph-factory-type",
-        factory::encode_factory_multi_asset_type_args(&id)
+    let type_args = match dispute_since {
+        Some(since) => factory::encode_factory_dispute_type_args(&id, since)
             .unwrap()
             .to_vec(),
-    );
+        None => factory::encode_factory_multi_asset_type_args(&id)
+            .unwrap()
+            .to_vec(),
+    };
+    let factory_type = deploy_contract(&mut template.context, "morph-factory-type", type_args);
     let factory_state_lock = deploy_contract(
         &mut template.context,
         "morph-state-lock",
@@ -186,10 +203,13 @@ fn build_factory_profile(
         participants_commitment: members(n),
         access_manifest_root: [10; 32],
         non_interference_digest: [11; 32],
-        challenge_policy_commitment: [12; 32],
+        challenge_policy_commitment: dispute_since
+            .map(factory::factory_dispute_policy_commitment)
+            .unwrap_or([12; 32]),
         content_root: source.commitment().unwrap(),
         outpoint_root: [0; 32],
         vault_count: count as u16,
+        phase: factory::FactoryPhase::Open,
     };
     let mut root = TransactionBuilder::default()
         .input(first)
@@ -503,6 +523,198 @@ fn factory_multi_asset_root_activation_and_materialisation_execute_in_vm() {
             typed + usize::from(plain)
         );
     }
+}
+
+#[test]
+#[ignore = "requires built RISC-V scripts"]
+fn factory_dispute_selects_the_latest_vote_and_closes_stale_spending_paths() {
+    let delay = morph_script_common::relative_block_since(48).unwrap();
+    let mut fixture = build_factory_profile_with_delay(0, true, 1, true, 2, false, Some(delay));
+    let mut step = |source: &TransactionView,
+                    header: factory::FactoryMultiAssetHeaderFields,
+                    kind: u16,
+                    since: u64,
+                    fee: u64,
+                    auth: &[FactoryParticipantSignature]| {
+        let funding = fixture.template.context.create_cell(
+            CellOutput::new_builder()
+                .capacity(CELL_CAPACITY + fee)
+                .lock(fixture.template.locks[0].clone())
+                .build(),
+            Bytes::new(),
+        );
+        let mut tx = TransactionBuilder::default()
+            .input(
+                CellInput::new_builder()
+                    .previous_output(point(source, 0))
+                    .since(since)
+                    .build(),
+            )
+            .input(CellInput::new_builder().previous_output(funding).build())
+            .output(source.outputs().get(0).unwrap())
+            .output_data(Bytes::from(header.encode().unwrap().to_vec()).pack())
+            .output(
+                CellOutput::new_builder()
+                    .capacity(CELL_CAPACITY)
+                    .lock(fixture.template.locks[0].clone())
+                    .build(),
+            )
+            .output_data(Bytes::new().pack())
+            .witness(fs_witness(
+                kind,
+                &fixture.plan.source,
+                &fixture.plan.source_outpoints,
+                auth,
+            ));
+        for i in 0..fixture.plan.source.vaults.len() {
+            tx = tx.cell_dep(
+                CellDep::new_builder()
+                    .out_point(point(&fixture.root, i + 1))
+                    .build(),
+            );
+        }
+        fixture.template.context.complete_tx(tx.build())
+    };
+    let open = fixture.header;
+    let active = fixture.active.clone();
+    let mut older = open;
+    older.phase = factory::FactoryPhase::Challenging;
+    older.update_number = 1;
+    older.state_root = [74; 32];
+    let mut latest = older;
+    latest.update_number = 2;
+    latest.state_root = [75; 32];
+    let authority: [u8; 32] = fixture.factory_type.calc_script_hash().unpack();
+    let vote = |header: factory::FactoryMultiAssetHeaderFields| {
+        let raw = header.encode().unwrap();
+        let digest = factory::FactoryMultiAssetStateHeader::parse(&raw)
+            .unwrap()
+            .dispute_vote_digest(&authority)
+            .unwrap();
+        factory_auth(&digest, 2)
+    };
+    let kind = factory::FACTORY_STATE_WITNESS_PUBLISH_VOTE;
+    let old_vote = vote(older);
+    let new_vote = vote(latest);
+    let first = step(&active, older, kind, 0, 10_000, &old_vote);
+    let alternative = step(&active, older, kind, 0, 11_000, &old_vote);
+    let mut initial_exit = open;
+    initial_exit.phase = factory::FactoryPhase::Challenging;
+    let unilateral = step(
+        &active,
+        initial_exit,
+        factory::FACTORY_STATE_WITNESS_BEGIN_DISPUTE,
+        0,
+        10_000,
+        &[],
+    );
+    assert_ne!(first.hash(), alternative.hash());
+    for tx in [&fixture.root, &active, &first, &alternative, &unilateral] {
+        fixture.template.context.verify_tx(tx, MAX_CYCLES).unwrap();
+    }
+    assert!(
+        fixture
+            .template
+            .context
+            .verify_tx(&fixture.materialisation, MAX_CYCLES)
+            .is_err()
+    );
+    materialise(&mut fixture.template.context, &first);
+
+    let progress = |fixture: &mut FactoryFixture,
+                    source: &TransactionView,
+                    header: factory::FactoryMultiAssetHeaderFields,
+                    kind,
+                    since,
+                    auth: &[FactoryParticipantSignature]| {
+        let mut raw_deps = source.cell_deps().into_iter().collect::<Vec<_>>();
+        raw_deps.retain(|dep| {
+            !fixture.plan.source_outpoints.iter().any(|known| {
+                dep.out_point().tx_hash().as_slice() == known.tx_hash
+                    && u32::from(dep.out_point().index()) == known.index
+            })
+        });
+        let mut deps = fixture
+            .plan
+            .source_outpoints
+            .iter()
+            .map(|known| {
+                CellDep::new_builder()
+                    .out_point(OutPoint::new(known.tx_hash.pack(), known.index))
+                    .build()
+            })
+            .collect::<Vec<_>>();
+        deps.extend(raw_deps);
+        fixture.template.context.complete_tx(
+            TransactionBuilder::default()
+                .set_cell_deps(deps)
+                .input(
+                    CellInput::new_builder()
+                        .previous_output(point(source, 0))
+                        .since(since)
+                        .build(),
+                )
+                .output(source.outputs().get(0).unwrap())
+                .output_data(Bytes::from(header.encode().unwrap().to_vec()).pack())
+                .witness(fs_witness(
+                    kind,
+                    &fixture.plan.source,
+                    &fixture.plan.source_outpoints,
+                    auth,
+                ))
+                .build(),
+        )
+    };
+    let corrected = progress(&mut fixture, &first, latest, kind, 0, &new_vote);
+    let stale_replay = progress(&mut fixture, &first, older, kind, 0, &old_vote);
+    assert!(
+        fixture
+            .template
+            .context
+            .verify_tx(&stale_replay, MAX_CYCLES)
+            .is_err()
+    );
+    fixture
+        .template
+        .context
+        .verify_tx(&corrected, MAX_CYCLES)
+        .unwrap();
+    materialise(&mut fixture.template.context, &corrected);
+    let mut selection = latest;
+    selection.phase = factory::FactoryPhase::Selected;
+    let kind = factory::FACTORY_STATE_WITNESS_SELECT;
+    let premature = progress(&mut fixture, &corrected, selection, kind, delay - 1, &[]);
+    assert!(
+        fixture
+            .template
+            .context
+            .verify_tx(&premature, MAX_CYCLES)
+            .is_err()
+    );
+    let selected = progress(&mut fixture, &corrected, selection, kind, delay, &[]);
+    fixture
+        .template
+        .context
+        .verify_tx(&selected, MAX_CYCLES)
+        .unwrap();
+    materialise(&mut fixture.template.context, &selected);
+    let mut unselected = latest;
+    unselected.update_number += 1;
+    let after_selection = progress(
+        &mut fixture,
+        &selected,
+        unselected,
+        factory::FACTORY_STATE_WITNESS_PUBLISH_VOTE,
+        0,
+        &vote(unselected),
+    );
+    assert!(
+        fixture
+            .template
+            .context
+            .verify_tx(&after_selection, MAX_CYCLES)
+            .is_err()
+    );
 }
 
 #[test]

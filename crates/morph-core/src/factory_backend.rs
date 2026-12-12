@@ -138,11 +138,10 @@ impl FactoryCustody {
         let state_lock = canonical_script(&self.state_lock)?;
         let vault_lock = canonical_script(&self.vault_lock)?;
         let type_args = state_type.args().raw_data();
-        let factory_id = wire::parse_factory_multi_asset_type_args(&type_args)?;
+        wire::FactoryTypeProfile::parse(&type_args)?.validate_header(&header)?;
         let type_hash = state_type.calc_script_hash();
         let reserve_args = vault_lock.args().raw_data();
-        if factory_id != header.factory_id()
-            || state_lock.args().raw_data().as_ref() != type_hash.as_slice()
+        if state_lock.args().raw_data().as_ref() != type_hash.as_slice()
             || reserve_args.len() != 64
             || &reserve_args[..32] != header.factory_id()
             || &reserve_args[32..] != type_hash.as_slice()
@@ -973,6 +972,14 @@ impl FactorySigningRequest {
             if source.state()?.participants_commitment() != member_commitment {
                 return Err(FactoryBackendError::InvalidMembers);
             }
+            let state_type = canonical_script(&source.state_type)?;
+            let args = state_type.args().raw_data();
+            let profile = wire::FactoryTypeProfile::parse(&args)?;
+            if self.role == FactorySigningRole::MetadataUpdate && profile.challenge_since.is_some()
+            {
+                return Err(FactoryBackendError::WrongRole);
+            }
+            profile.validate_exact_source(&source.state()?)?;
         }
         if let Some(target) = target {
             target.validate()?;
@@ -983,6 +990,9 @@ impl FactorySigningRequest {
                 return Err(FactoryBackendError::InvalidCustody);
             }
             validate_factory_initial_rights(members, &target.manifest, &self.target_rights)?;
+            if target.challenge_since()?.is_some() {
+                crate::validate_dispute_claim_backing(&target.manifest, &self.target_rights)?;
+            }
             if factory_right_sparse_root(&self.target_rights)
                 .map_err(|_| FactoryBackendError::InvalidRights)?
                 != target.state()?.state_root()
@@ -1524,7 +1534,10 @@ struct FactoryJournalSnapshot {
     #[serde(deserialize_with = "required_factory_option")]
     active_request: Option<Bytes32>,
     requests: Vec<FactoryJournalRequest>,
+    disputes: Vec<dispute_journal::DisputeHistory>,
 }
+
+mod dispute_journal;
 
 /// One independent participant's monotonic authority journal. Reservations are
 /// keyed by the EXACT source State OutPoint, across ALL roles/numbers. Ordinary
@@ -1580,6 +1593,7 @@ impl FactorySignerJournal {
                 replacement_of: None,
                 signatures: vec![],
             }],
+            disputes: vec![],
         })
     }
     /// Guarded import/handoff only. Native operational commands must establish
@@ -1599,6 +1613,7 @@ impl FactorySignerJournal {
             observed: vec![FactoryObservedCustody { custody, rights }],
             active_request: None,
             requests: vec![],
+            disputes: vec![],
         })
     }
     pub fn validate(&self) -> FactoryBackendResult<()> {
@@ -1731,6 +1746,7 @@ impl FactorySignerJournal {
                 return Err(FactoryBackendError::WrongContext);
             }
         }
+        self.validate_disputes()?;
         Ok(())
     }
     fn validate_observed(
@@ -1743,6 +1759,9 @@ impl FactorySignerJournal {
             return Err(FactoryBackendError::InvalidCustody);
         }
         validate_factory_initial_rights(&self.snapshot.members, &custody.manifest, rights)?;
+        if custody.challenge_since()?.is_some() {
+            crate::validate_dispute_claim_backing(&custody.manifest, rights)?;
+        }
         if factory_right_sparse_root(rights).map_err(|_| FactoryBackendError::InvalidRights)?
             != custody.state()?.state_root()
         {

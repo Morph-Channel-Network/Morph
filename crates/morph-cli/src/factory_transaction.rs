@@ -83,6 +83,9 @@ pub(crate) enum FactoryPreparationOperation {
         payouts: Vec<FactoryPayoutTerms>,
         type_scripts_hex: Vec<String>,
         access_manifest_root: String,
+        /// Start a new dispute round once the newly created Vaults are activated.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        reopen_dispute: bool,
     },
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -266,6 +269,7 @@ impl FactoryPreparationTerms {
                     payouts,
                     type_scripts_hex,
                     access_manifest_root,
+                    ..
                 } => (
                     FactoryTransitionOperation::FullCustody,
                     None,
@@ -321,6 +325,20 @@ impl FactoryPreparationTerms {
         }
         if let Some(access) = access {
             after.access_manifest_root = hash(access)?;
+        }
+        if matches!(
+            self.intent,
+            FactoryPreparationOperation::FullCustody {
+                reopen_dispute: true,
+                ..
+            }
+        ) {
+            ensure!(
+                source.challenge_since()?.is_some()
+                    && source.state()?.phase() == wire::FactoryPhase::Selected,
+                "a new dispute round requires selected custody and full-consent Vault replacement"
+            );
+            after.phase = wire::FactoryPhase::Open;
         }
         let changed = if operation.is_full() {
             vec![]
@@ -1407,6 +1425,7 @@ pub(crate) mod tests {
             payouts,
             type_scripts_hex: vec![],
             access_manifest_root: canonical_hex(&[10; 32]),
+            reopen_dispute: false,
         };
         let full = terms.build(&cells, 1000).unwrap();
         authorize(&full);

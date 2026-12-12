@@ -322,7 +322,7 @@ pub(crate) fn refresh_peer(
     refresh_member(rpc, context, operation, 1)
 }
 
-fn refresh_member(
+pub(super) fn refresh_member(
     rpc: &CkbRpcClient,
     context: &Context<'_>,
     operation: &Value,

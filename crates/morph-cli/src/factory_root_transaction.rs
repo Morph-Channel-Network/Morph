@@ -56,6 +56,9 @@ pub(crate) struct FactoryRootTerms {
     pub state_carrier_capacity: String,
     pub access_manifest_root: String,
     pub challenge_policy_commitment: String,
+    /// When present, the factory must select a co-signed state before custody moves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispute_blocks: Option<String>,
     pub cell_deps: Vec<StoredMultiAssetCellDep>,
     pub funders: Vec<FundingWallet>,
 }
@@ -199,11 +202,23 @@ impl FactoryRootTerms {
             .previous_output(points[0].clone())
             .build();
         let factory_id = blake2b256(&[first_input.as_slice(), &0u64.to_le_bytes()].concat());
-        let state_type = data1(
-            authority.factory_type,
-            &wire::encode_factory_multi_asset_type_args(&factory_id)
-                .map_err(|error| anyhow!("invalid Factory Type identity: {error:?}"))?,
-        );
+        let challenge = hash(&self.challenge_policy_commitment)?;
+        let terms_type = if let Some(blocks) = &self.dispute_blocks {
+            let since = morph_script_common::relative_block_since(decimal_u64(blocks)?)
+                .map_err(MultiAssetError::from)?;
+            ensure!(
+                challenge == wire::factory_dispute_policy_commitment(since),
+                "Factory challenge commitment differs from the declared block delay"
+            );
+            wire::encode_factory_dispute_type_args(&factory_id, since)
+                .map_err(MultiAssetError::from)?
+                .to_vec()
+        } else {
+            wire::encode_factory_multi_asset_type_args(&factory_id)
+                .map_err(MultiAssetError::from)?
+                .to_vec()
+        };
+        let state_type = data1(authority.factory_type, &terms_type);
         let type_hash: Bytes32 = state_type.calc_script_hash().unpack();
         let state_lock = data1(authority.state_lock, &type_hash);
         let vault_lock = data1(
@@ -251,9 +266,11 @@ impl FactoryRootTerms {
             .map(FactoryRightTerms::decode)
             .collect::<Result<Vec<_>>>()?;
         validate_factory_initial_rights(&members, &manifest, &rights)?;
+        if self.dispute_blocks.is_some() {
+            validate_dispute_claim_backing(&manifest, &rights)?;
+        }
         let state_root = factory_right_sparse_root(&rights)?;
         let access = hash(&self.access_manifest_root)?;
-        let challenge = hash(&self.challenge_policy_commitment)?;
         ensure!(
             access != [0; 32] && challenge != [0; 32],
             "Factory policy commitments must be explicit and nonzero"
@@ -293,6 +310,7 @@ impl FactoryRootTerms {
             content_root: manifest.commitment()?,
             outpoint_root: [0; 32],
             vault_count: manifest.vaults.len() as u16,
+            phase: wire::FactoryPhase::Open,
         };
         header
             .encode()
@@ -438,6 +456,7 @@ pub(crate) mod tests {
             state_carrier_capacity: "50000000000".to_string(),
             access_manifest_root: canonical_hex(&[22; 32]),
             challenge_policy_commitment: canonical_hex(&[23; 32]),
+            dispute_blocks: None,
             cell_deps: bilateral.cell_deps,
             funders: bilateral.funders,
         };

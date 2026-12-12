@@ -67,21 +67,20 @@ fn transact(
     )
 }
 
-pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -> Result<Value> {
-    let before = parent::public_context(&context.sessions[0], &directory.join("context.json"))?;
-    let (custody, members, _) = before.decode()?;
-    ensure!(
-        custody.manifest.vaults.len() == 1 && custody.manifest.vaults[0].asset == VaultAsset::Ckb,
-        "child acceptance requires preceding plain Factory deposit"
-    );
-    ensure!(
-        before.rights[0].quantity == "46100000000",
-        "expected backed Alice claim after native deposit"
-    );
+pub(super) fn plain_child(
+    context: &Context<'_>,
+    before: &crate::factory_context::FactoryPreparationContext,
+    allocation: MultiAssetValue,
+) -> Result<(
+    FactoryChildTerms,
+    crate::multi_asset_root_transaction::RootAuthorityHashes,
+    u64,
+)> {
     let keys = [
         &context.options.alice_private_key,
         &context.options.bob_private_key,
     ];
+    let (custody, members, _) = before.decode()?;
     let mut child_keys = members
         .iter()
         .map(|member| canonical_hex(&member.pubkey_sec1))
@@ -104,11 +103,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -
         carrier_refund_lock_hash: secp256k1_lock(&owner)?.calc_script_hash().unpack(),
         payouts: vec![MultiAssetPayout {
             asset: VaultAsset::Ckb,
-            values: [MultiAssetValue {
-                reserve: 9_000_000_000,
-                business_ckb: 1_000_000_000,
-                amount: 0,
-            }; 2],
+            values: [allocation; 2],
         }],
     };
     let channel_terms = ChannelCreationTerms {
@@ -147,6 +142,38 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -
         blake2b256(&anchor),
         Some(blake2b256(&custody.state_type)),
     )?;
+    Ok((
+        FactoryChildTerms {
+            channel: channel_terms,
+            state_type_code_hash: canonical_hex(&authority.state_type),
+            state_lock_code_hash: canonical_hex(&authority.state_lock),
+            vault_lock_code_hash: canonical_hex(&authority.vault_lock),
+        },
+        authority,
+        creation.state_carrier_capacity,
+    ))
+}
+
+pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -> Result<Value> {
+    let before = parent::public_context(&context.sessions[0], &directory.join("context.json"))?;
+    let (custody, _, _) = before.decode()?;
+    ensure!(
+        custody.manifest.vaults.len() == 1 && custody.manifest.vaults[0].asset == VaultAsset::Ckb,
+        "child acceptance requires preceding plain Factory deposit"
+    );
+    ensure!(
+        before.rights[0].quantity == "46100000000",
+        "expected backed Alice claim after native deposit"
+    );
+    let (child, authority, child_carrier) = plain_child(
+        context,
+        &before,
+        MultiAssetValue {
+            reserve: 9_000_000_000,
+            business_ckb: 1_000_000_000,
+            amount: 0,
+        },
+    )?;
     let mut rights = before.rights.clone();
     rights[0].quantity = "26100000000".to_string();
     let terms = FactoryPreparationTerms {
@@ -160,20 +187,11 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -
                 business_ckb: "7200000000".to_string(),
                 amount: "0".to_string(),
             }],
-            children: vec![FactoryChildTerms {
-                channel: channel_terms,
-                state_type_code_hash: canonical_hex(&authority.state_type),
-                state_lock_code_hash: canonical_hex(&authority.state_lock),
-                vault_lock_code_hash: canonical_hex(&authority.vault_lock),
-            }],
+            children: vec![child],
         },
         target_rights: rights,
         cell_deps: context.cell_deps.to_vec(),
-        funders: vec![parent::fee_wallet(
-            rpc,
-            context.options,
-            creation.state_carrier_capacity,
-        )?],
+        funders: vec![parent::fee_wallet(rpc, context.options, child_carrier)?],
     };
     let reduced = run_case(rpc, context, &directory.join("reduced"), &terms, false)?;
     // Full-consent materialisation with retained custody uses a distinct FM
@@ -243,7 +261,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -
     )?;
     let terminal_source = terminal_context.custody.decode()?;
     let mut terminal_child = children[0].clone();
-    let mut terminal_settlement = settlement;
+    let mut terminal_settlement = retained_creation.settlement;
     let terminal_value = terminal_source.manifest.vaults[0].value;
     terminal_settlement.payouts[0].values = [
         MultiAssetValue {
@@ -278,8 +296,8 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -
         context: terminal_context,
         intent: FactoryPreparationOperation::Materialise {
             retained: None,
+            carrier_refund_lock_hex: terminal_child.channel.carrier_refund_lock_hex.clone(),
             children: vec![terminal_child],
-            carrier_refund_lock_hex: canonical_hex(secp256k1_lock(&owner)?.as_slice()),
             access_manifest_root: canonical_hex(&[91; 32]),
         },
         target_rights: vec![],
@@ -300,7 +318,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -
     Ok(json!({"reduced":reduced,"retained":retained,"terminal":terminal}))
 }
 
-fn run_case(
+pub(super) fn run_case(
     rpc: &CkbRpcClient,
     context: &Context<'_>,
     directory: &Path,
@@ -491,7 +509,13 @@ fn run_case(
     parent::save_json(&directory.join("shadow-reservation.json"), &reservation)?;
     let executed = parent::execute(rpc, context, directory, &complete, None)?;
     if !terminal && request.required_members()?.len() == 1 {
-        parent::refresh_peer(rpc, context, &executed)?;
+        let signer = request.required_members()?[0].participant;
+        let peer = request
+            .members()?
+            .iter()
+            .position(|member| member.participant != signer)
+            .ok_or_else(|| anyhow!("missing retained peer"))?;
+        parent::refresh_member(rpc, context, &executed, peer)?;
     }
     let raw_hash = request.transaction_hash()?;
     let child = request.public_child(0)?;
@@ -658,8 +682,14 @@ fn run_case(
     );
     crate::multi_asset_packages::write_package(&packages, &read_package(&private_packages[0])?)?;
     let mut updated = private.settlement.clone();
-    updated.payouts[0].values[0].business_ckb -= 100_000_000;
-    updated.payouts[0].values[1].business_ckb += 100_000_000;
+    updated.payouts[0].values[0].business_ckb = updated.payouts[0].values[0]
+        .business_ckb
+        .checked_sub(100_000_000)
+        .ok_or_else(|| anyhow!("child acceptance needs one CKB of payer business capacity"))?;
+    updated.payouts[0].values[1].business_ckb = updated.payouts[0].values[1]
+        .business_ckb
+        .checked_add(100_000_000)
+        .ok_or_else(|| anyhow!("child acceptance receiver capacity overflow"))?;
     if terminal {
         // Preserve a real pending claim after the parent has retired. The child
         // independently authorizes this update and its later terminal close.

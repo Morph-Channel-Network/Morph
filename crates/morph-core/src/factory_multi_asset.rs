@@ -254,7 +254,13 @@ pub fn encode_factory_multi_asset_state_witness(
         return mismatch();
     }
     let manifest = manifest.encode()?;
-    let signatures = if kind == wire::FACTORY_STATE_WITNESS_ACTIVATE && authorization.is_empty() {
+    let signatures = if authorization.is_empty()
+        && matches!(
+            kind,
+            wire::FACTORY_STATE_WITNESS_ACTIVATE
+                | wire::FACTORY_STATE_WITNESS_BEGIN_DISPUTE
+                | wire::FACTORY_STATE_WITNESS_SELECT
+        ) {
         vec![]
     } else {
         encode_factory_all_participant_signatures(authorization)?

@@ -11,6 +11,7 @@ use crate::funding_wallets::{FundingInput, FundingWallet};
 use crate::multi_asset_packages::{StoredMultiAssetCellDep, canonical_hex};
 use morph_core::{VALUE_LIMIT_POLICY_SCHEMA, ValueLimitPolicy};
 use serde_json::{Value, json};
+mod dispute;
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
@@ -18,6 +19,9 @@ pub(crate) struct Options {
     pub contracts_dir: PathBuf,
     #[arg(long)]
     pub store_dir: PathBuf,
+    /// Reuse an explicitly configured, no-real-assets devnet admission ledger.
+    #[arg(long)]
+    pub admission_config: Option<PathBuf>,
     #[arg(long, default_value_t = 100_000)]
     pub fee: u64,
     #[arg(long, default_value_t = 32)]
@@ -25,6 +29,9 @@ pub(crate) struct Options {
     /// Rehearse exact replay by truncating the first reduced update on this isolated devnet.
     #[arg(long)]
     pub reorg: bool,
+    /// Exercise a protected Factory with two fee-independent allocation votes and a unilateral claim.
+    #[arg(long, conflicts_with = "reorg")]
+    pub dispute: bool,
     #[arg(long = "private-key-file", env = "MORPH_DEVNET_PRIVATE_KEY_FILE", hide_env_values = true, value_name = "PATH", value_parser = morph_key_input::secp256k1_file)]
     pub private_key: morph_key_input::SecretString,
     #[arg(long = "alice-private-key-file", env = "MORPH_ALICE_PRIVATE_KEY_FILE", hide_env_values = true, value_name = "PATH", value_parser = morph_key_input::secp256k1_file)]
@@ -53,8 +60,10 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
     crate::persistence::create_private_directories(&options.store_dir)?;
     let directory = fs::canonicalize(&options.store_dir)?;
     let contracts_dir = fs::canonicalize(&options.contracts_dir)?;
-    let admission_config =
-        crate::admission::create_harness_config(rpc, &directory, &contracts_dir)?;
+    let admission_config = match &options.admission_config {
+        Some(path) => fs::canonicalize(path)?,
+        None => crate::admission::create_harness_config(rpc, &directory, &contracts_dir)?,
+    };
     let owner =
         parse_privkey(&options.private_key).map_err(|_| anyhow!("invalid smoke funding key"))?;
     let alice =
@@ -127,7 +136,12 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
                     tx_hash: funded.tx_hash.clone(),
                     index: index as u32,
                 }],
-                ckb_contribution: "45000000000".to_string(),
+                ckb_contribution: if options.dispute {
+                    "49500000000"
+                } else {
+                    "45000000000"
+                }
+                .to_string(),
                 fee_contribution: (options.fee / 2).to_string(),
                 tokens: vec![],
             })
@@ -141,7 +155,12 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
             subchannel: canonical_hex(&[0; 32]),
             kind: morph_core::FactoryRightKind::ReserveClaim,
             asset_type: None,
-            quantity: "13000000000".to_string(),
+            quantity: if options.dispute {
+                "11000000000"
+            } else {
+                "13000000000"
+            }
+            .to_string(),
         })
         .collect::<Vec<_>>();
     // Precommit separate value rights so the native matrix can actually
@@ -156,20 +175,39 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
             quantity: "100".to_string(),
         });
     }
+    let delay = options.dispute.then_some(12u64);
+    let challenge = if let Some(blocks) = delay {
+        let since = morph_script_common::relative_block_since(blocks)
+            .map_err(morph_core::MultiAssetError::from)?;
+        morph_script_common::factory_multi_asset::factory_dispute_policy_commitment(since)
+    } else {
+        [72; 32]
+    };
     let terms = FactoryRootTerms {
+        dispute_blocks: delay.map(|blocks| blocks.to_string()),
         schema: "morph.factory_root_terms.v1".to_string(),
         members: participant_terms.clone(),
         rights,
         reserves: vec![FactoryReserveTerms {
             type_hash: None,
-            reserve: "30000000000".to_string(),
-            business_ckb: "10000000000".to_string(),
+            reserve: if options.dispute {
+                "27000000000"
+            } else {
+                "30000000000"
+            }
+            .to_owned(),
+            business_ckb: if options.dispute {
+                "22000000000"
+            } else {
+                "10000000000"
+            }
+            .to_owned(),
             amount: "0".to_string(),
         }],
         type_scripts_hex: vec![],
         state_carrier_capacity: "50000000000".to_string(),
         access_manifest_root: canonical_hex(&[71; 32]),
-        challenge_policy_commitment: canonical_hex(&[72; 32]),
+        challenge_policy_commitment: canonical_hex(&challenge),
         cell_deps: deps
             .iter()
             .map(|dep| StoredMultiAssetCellDep {
@@ -382,16 +420,21 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
         )?;
     }
 
-    let transitions = super::factory_transitions_acceptance::run(
-        rpc,
-        super::factory_transitions_acceptance::Context {
-            options: &options,
-            admission_config: &admission_config,
-            sessions: &sessions,
-            cell_deps: &terms.cell_deps,
-            policy: &policy_path,
-        },
-    )?;
+    let transition_context = super::factory_transitions_acceptance::Context {
+        options: &options,
+        admission_config: &admission_config,
+        sessions: &sessions,
+        cell_deps: &terms.cell_deps,
+        policy: &policy_path,
+    };
+    if let Some(delay) = delay {
+        let accepted = dispute::run(rpc, transition_context, delay)?;
+        return Ok(
+            json!({"schema":"morph.factory_dispute_acceptance.v1","root":submitted,
+            "activation":activated, "dispute":accepted}),
+        );
+    }
+    let transitions = super::factory_transitions_acceptance::run(rpc, transition_context)?;
     let admission = crate::admission::facts(&admission_config, &contracts_dir)?;
     ensure!(
         admission["lifetime_child_reservations"] == 3

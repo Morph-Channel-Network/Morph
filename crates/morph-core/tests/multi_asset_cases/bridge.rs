@@ -57,6 +57,7 @@ fn factory_origin(package: &mut MultiAssetRecoveryPackage) -> FactoryOriginEvide
         content_root: source_manifest.commitment().unwrap(),
         outpoint_root: multi_asset_outpoint_commitment(&source_manifest, &points).unwrap(),
         vault_count: source_manifest.vaults.len() as u16,
+        phase: morph_script_common::factory_multi_asset::FactoryPhase::Open,
     };
     let origin = FactoryOriginEvidence {
         source: FactoryCustody {

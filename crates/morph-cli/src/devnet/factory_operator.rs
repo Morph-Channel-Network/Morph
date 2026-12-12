@@ -17,6 +17,7 @@ use morph_core::{
 };
 use morph_script_common::factory_multi_asset as wire;
 use serde_json::{Value, json};
+pub(super) mod dispute;
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct PrepareOptions {
@@ -99,6 +100,11 @@ pub(crate) struct ActivateOptions {
 
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum FactoryCommand {
+    /// Publish or select a fee-independent Factory allocation.
+    Dispute {
+        #[command(subcommand)]
+        command: dispute::DisputeCommand,
+    },
     /// Pin a no-value experiment's exact policy/code and one shared lifetime ledger.
     AdmissionConfig(crate::admission::ConfigOptions),
     /// Construct a typed metadata, rights or custody request from current evidence.
@@ -119,6 +125,7 @@ pub(crate) enum FactoryCommand {
 
 pub(crate) fn run(rpc: &CkbRpcClient, command: FactoryCommand) -> Result<Value> {
     match command {
+        FactoryCommand::Dispute { command } => dispute::run(rpc, command),
         FactoryCommand::AdmissionConfig(options) => crate::admission::create_config(rpc, options),
         FactoryCommand::Prepare(options) => crate::factory_transaction::prepare(rpc, options),
         FactoryCommand::Smoke(options) => super::factory_acceptance::run(rpc, options),

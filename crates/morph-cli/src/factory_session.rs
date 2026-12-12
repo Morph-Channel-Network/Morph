@@ -16,11 +16,17 @@ use crate::factory_packets::{FactorySignatureReceipt, StoredFactoryRequest, read
 use crate::multi_asset_packages::{canonical_hex, read_bounded_json};
 use crate::persistence::{lock_private_path, write_private_atomic, write_private_immutable};
 
-const SCHEMA: &str = "morph.factory_signer_session.v1";
+const SCHEMA: &str = "morph.factory_signer_session.v2";
 const MAX_JOURNAL_BYTES: usize = 16 * 1024 * 1024;
+pub(super) mod dispute;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum FactorySessionCommand {
+    /// Exchange and sign fee-independent Factory allocation proposals.
+    Dispute {
+        #[command(subcommand)]
+        command: dispute::DisputeSessionCommand,
+    },
     /// Create one participant's authority at a stable path for exact root terms.
     Init {
         #[arg(long)]
@@ -266,6 +272,7 @@ pub(crate) fn run(path: &Path, command: FactorySessionCommand) -> Result<Value> 
     session.validate()?;
     match command {
         FactorySessionCommand::Init { .. } => unreachable_command(),
+        FactorySessionCommand::Dispute { command } => dispute::run(path, &mut session, command),
         FactorySessionCommand::Inspect => session.inspect(),
         FactorySessionCommand::ExportContext { output } => {
             let context =

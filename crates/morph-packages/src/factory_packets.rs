@@ -16,6 +16,8 @@ use crate::persistence::required_option;
 pub const CUSTODY_SCHEMA: &str = "morph.factory_custody.v1";
 pub const REQUEST_SCHEMA: &str = "morph.factory_request.v1";
 pub const SIGNATURE_SCHEMA: &str = "morph.factory_signature.v1";
+const DISPUTE_PROPOSAL_SCHEMA: &str = "morph.factory_dispute_proposal.v1";
+const DISPUTE_CERTIFICATE_SCHEMA: &str = "morph.factory_dispute_certificate.v1";
 // Raw body and witness each admit FACTORY_MAX_TRANSACTION_BYTES, rendered as
 // hex, plus two bounded custody snapshots and the complete rights snapshot.
 pub const MAX_PACKET_BYTES: usize = 4 * 1024 * 1024;
@@ -390,6 +392,132 @@ impl FactorySignatureReceipt {
         };
         request.verify_participant_signature(&signature)?;
         Ok(signature)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredFactoryDisputeProposal {
+    pub schema: String,
+    pub header_hex: String,
+    pub rights: Vec<FactoryRightTerms>,
+}
+impl StoredFactoryDisputeProposal {
+    pub fn from_core(value: &FactoryDisputeProposal) -> Self {
+        Self {
+            schema: DISPUTE_PROPOSAL_SCHEMA.to_owned(),
+            header_hex: canonical_hex(&value.header),
+            rights: value
+                .rights
+                .iter()
+                .map(FactoryRightTerms::from_core)
+                .collect(),
+        }
+    }
+    pub fn decode(&self) -> Result<FactoryDisputeProposal> {
+        ensure!(
+            self.schema == DISPUTE_PROPOSAL_SCHEMA,
+            "unsupported Factory dispute proposal schema"
+        );
+        ensure!(
+            self.rights.len() <= FACTORY_MAX_RIGHTS_SNAPSHOT,
+            "Factory rights snapshot is too large"
+        );
+        let proposal = FactoryDisputeProposal {
+            header: exact_hex(&self.header_hex, FACTORY_MULTI_ASSET_STATE_HEADER_LEN)?,
+            rights: self
+                .rights
+                .iter()
+                .map(FactoryRightTerms::decode)
+                .collect::<Result<_>>()?,
+        };
+        proposal.state()?;
+        Ok(proposal)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FactoryDisputeReceipt {
+    pub signing_digest: String,
+    pub participant: String,
+    pub pubkey: String,
+    pub signature: String,
+}
+impl FactoryDisputeReceipt {
+    pub fn from_core(digest: &Bytes32, signature: &FactoryParticipantSignature) -> Self {
+        Self {
+            signing_digest: canonical_hex(digest),
+            participant: canonical_hex(&signature.participant),
+            pubkey: canonical_hex(&signature.pubkey_sec1),
+            signature: canonical_hex(&signature.signature),
+        }
+    }
+    pub fn decode(&self) -> Result<(Bytes32, FactoryParticipantSignature)> {
+        Ok((
+            hash(&self.signing_digest)?,
+            FactoryParticipantSignature {
+                participant: hash(&self.participant)?,
+                pubkey_sec1: public(&self.pubkey)?,
+                signature: exact_hex(&self.signature, 64)?,
+            },
+        ))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoredFactoryDisputeCertificate {
+    pub schema: String,
+    pub proposal: StoredFactoryDisputeProposal,
+    pub receipts: Vec<FactoryDisputeReceipt>,
+}
+impl StoredFactoryDisputeCertificate {
+    pub fn from_core(value: &FactoryDisputeCertificate, custody: &FactoryCustody) -> Result<Self> {
+        let digest = value.proposal.signing_digest(custody)?;
+        Ok(Self {
+            schema: DISPUTE_CERTIFICATE_SCHEMA.to_owned(),
+            proposal: StoredFactoryDisputeProposal::from_core(&value.proposal),
+            receipts: value
+                .signatures
+                .iter()
+                .map(|receipt| FactoryDisputeReceipt::from_core(&digest, receipt))
+                .collect(),
+        })
+    }
+    pub fn decode(
+        &self,
+        custody: &FactoryCustody,
+        members: &[FactoryParticipantKey],
+    ) -> Result<FactoryDisputeCertificate> {
+        ensure!(
+            self.schema == DISPUTE_CERTIFICATE_SCHEMA,
+            "unsupported Factory dispute certificate schema"
+        );
+        ensure!(
+            self.receipts.len() == members.len(),
+            "missing Factory dispute receipts"
+        );
+        let proposal = self.proposal.decode()?;
+        let digest = proposal.signing_digest(custody)?;
+        let signatures = self
+            .receipts
+            .iter()
+            .map(|receipt| {
+                let (recorded, signature) = receipt.decode()?;
+                ensure!(
+                    recorded == digest,
+                    "Factory receipt is for another allocation"
+                );
+                Ok(signature)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let certificate = FactoryDisputeCertificate {
+            proposal,
+            signatures,
+        };
+        certificate.validate(custody, members)?;
+        Ok(certificate)
     }
 }
 

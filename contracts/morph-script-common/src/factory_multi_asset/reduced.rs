@@ -482,6 +482,10 @@ impl<'a> FactoryReducedReleaseWitness<'a> {
     pub fn validate_transition(&self) -> Result<()> {
         let operation = self.operation();
         if !self.before.same_identity(&self.after)
+            || (self.after.phase() != self.before.phase()
+                && !(operation.is_full()
+                    && self.before.phase() == super::FactoryPhase::Selected
+                    && self.after.phase() == super::FactoryPhase::Open))
             || !self.before.vaults_are_bound()
             || self.after.update_number()
                 != self
