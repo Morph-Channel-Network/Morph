@@ -32,7 +32,7 @@ pub(super) fn run(rpc: &CkbRpcClient, env: transitions::Context<'_>, delay: u64)
         )?;
         let proposal_path = store.join(format!("vote-{number}-proposal.json"));
         transitions::save_json(&proposal_path, &proposal)?;
-        session(
+        let accepted = session(
             &env.sessions[1],
             FactorySessionCommand::Dispute {
                 command: DisputeSessionCommand::Accept {
@@ -40,6 +40,10 @@ pub(super) fn run(rpc: &CkbRpcClient, env: transitions::Context<'_>, delay: u64)
                 },
             },
         )?;
+        let digest = accepted["signing_digest"]
+            .as_str()
+            .ok_or_else(|| anyhow!("missing dispute signing digest"))?
+            .to_owned();
         let mut receipts = Vec::new();
         for (participant, key) in [&options.alice_private_key, &options.bob_private_key]
             .iter()
@@ -59,23 +63,29 @@ pub(super) fn run(rpc: &CkbRpcClient, env: transitions::Context<'_>, delay: u64)
                 "one member completed a Factory vote"
             );
             let receipt_path = store.join(format!("vote-{number}-receipt-{participant}.json"));
-            transitions::save_json(&receipt_path, &signed["receipt"])?;
-            receipts.push(receipt_path);
-        }
-        for (participant, journal) in env.sessions.iter().enumerate() {
-            let imported = session(
-                journal,
+            session(
+                &env.sessions[participant],
                 FactorySessionCommand::Dispute {
-                    command: DisputeSessionCommand::AddSignature {
-                        signature: receipts[1 - participant].clone(),
+                    command: DisputeSessionCommand::ExportReceipt {
+                        signing_digest: digest.clone(),
+                        output: receipt_path.clone(),
                     },
                 },
             )?;
-            ensure!(
-                imported["complete"] == true,
-                "complete Factory vote did not commit"
-            );
+            receipts.push(receipt_path);
         }
+        let collected = session(
+            &env.sessions[0],
+            FactorySessionCommand::Dispute {
+                command: DisputeSessionCommand::AddSignature {
+                    signature: receipts[1].clone(),
+                },
+            },
+        )?;
+        ensure!(
+            collected["complete"] == true,
+            "complete Factory vote did not commit"
+        );
         let package = store.join(format!("certificate-{number}.json"));
         session(
             &env.sessions[0],
@@ -85,9 +95,32 @@ pub(super) fn run(rpc: &CkbRpcClient, env: transitions::Context<'_>, delay: u64)
                 },
             },
         )?;
+        ensure!(
+            session(
+                &env.sessions[1],
+                FactorySessionCommand::Dispute {
+                    command: DisputeSessionCommand::CooperativeBase
+                },
+            )
+            .is_err(),
+            "a journal with a missing receipt exposed a cooperative signing base"
+        );
+        if number == 1 {
+            session(
+                &env.sessions[1],
+                FactorySessionCommand::Dispute {
+                    command: DisputeSessionCommand::Import {
+                        certificate: package.clone(),
+                    },
+                },
+            )?;
+        }
         vote_paths.push(package);
     }
-    let transact = |context: PathBuf, certificate: Option<PathBuf>| -> Result<Value> {
+    let transact = |context: PathBuf,
+                    certificate: Option<PathBuf>,
+                    live_state_out_point: Option<String>|
+     -> Result<Value> {
         let fee_input = transitions::fee_wallet(rpc, options, 0)?
             .inputs
             .into_iter()
@@ -95,6 +128,7 @@ pub(super) fn run(rpc: &CkbRpcClient, env: transitions::Context<'_>, delay: u64)
             .ok_or_else(|| anyhow!("Factory dispute fee wallet has no input"))?;
         let options = TxOptions {
             context,
+            live_state_out_point,
             fee_out_point: format!("{}:{}", fee_input.tx_hash, fee_input.index),
             fee: options.fee,
             max_fee: options.fee,
@@ -114,21 +148,53 @@ pub(super) fn run(rpc: &CkbRpcClient, env: transitions::Context<'_>, delay: u64)
         };
         operator::run(rpc, FactoryCommand::Dispute { command })
     };
-    let stale = transact(opening, Some(vote_paths[0].clone()))?;
-    let latest = transact(path_field(&stale, "context")?, Some(vote_paths[1].clone()))?;
+    let stale = transact(opening.clone(), Some(vote_paths[0].clone()), None)?;
+    let stale_hash = stale["report"]["tx_hash"]
+        .as_str()
+        .ok_or_else(|| anyhow!("missing challenged State"))?;
+    let latest = transact(
+        opening,
+        Some(vote_paths[1].clone()),
+        Some(format!("{stale_hash}:0")),
+    )?;
     let latest_context = path_field(&latest, "context")?;
+    session(
+        &env.sessions[1],
+        FactorySessionCommand::Reconcile {
+            rpc_url: rpc.endpoint().to_string(),
+            context: latest_context.clone(),
+            min_confirmations: 1,
+        },
+    )?;
+    let imported = session(
+        &env.sessions[1],
+        FactorySessionCommand::Dispute {
+            command: DisputeSessionCommand::ImportPublished {
+                transaction_hash: latest["report"]["tx_hash"]
+                    .as_str()
+                    .ok_or_else(|| anyhow!("missing corrected State transaction"))?
+                    .to_owned(),
+                rpc_url: rpc.endpoint().to_string(),
+                min_confirmations: 1,
+            },
+        },
+    )?;
     ensure!(
-        transact(latest_context.clone(), Some(vote_paths[0].clone())).is_err(),
+        imported["update_number"] == "2",
+        "late Factory certificate was not restored"
+    );
+    ensure!(
+        transact(latest_context.clone(), Some(vote_paths[0].clone()), None).is_err(),
         "stale allocation was replayed"
     );
     ensure!(
-        transact(latest_context.clone(), None).is_err(),
+        transact(latest_context.clone(), None, None).is_err(),
         "allocation selected before maturity"
     );
     for _ in 0..delay {
         rpc.generate_block()?;
     }
-    let chosen = transact(latest_context, None)?;
+    let chosen = transact(latest_context, None, None)?;
     let choice = path_field(&chosen, "context")?;
     let recovered = operator::run(
         rpc,
@@ -174,6 +240,7 @@ pub(super) fn run(rpc: &CkbRpcClient, env: transitions::Context<'_>, delay: u64)
         .occupied_capacity(ckb_types::core::Capacity::bytes(0)?)?
         .as_u64();
     let claim = FactoryPreparationTerms {
+        cooperative_base_hex: None,
         schema: "morph.factory_preparation_terms.v1".to_owned(),
         context: selected.clone(),
         intent: FactoryPreparationOperation::ReducedRelease {
@@ -217,6 +284,7 @@ pub(super) fn run(rpc: &CkbRpcClient, env: transitions::Context<'_>, delay: u64)
     let mut target_rights = after.rights.clone();
     target_rights[1].quantity = "0".to_owned();
     let terms = FactoryPreparationTerms {
+        cooperative_base_hex: None,
         schema: "morph.factory_preparation_terms.v1".to_owned(),
         intent: FactoryPreparationOperation::ReducedChild {
             participant: after.members[1].participant.clone(),
@@ -249,6 +317,7 @@ pub(super) fn run(rpc: &CkbRpcClient, env: transitions::Context<'_>, delay: u64)
     rights[0].quantity = "6200000000".into();
     rights[1].quantity = "9300000000".into();
     let next_round = FactoryPreparationTerms {
+        cooperative_base_hex: None,
         schema: terms.schema,
         context: retained,
         intent: FactoryPreparationOperation::FullCustody {
@@ -277,9 +346,43 @@ pub(super) fn run(rpc: &CkbRpcClient, env: transitions::Context<'_>, delay: u64)
             && reopened.rights == next_round.target_rights,
         "consented custody rollover did not reopen the selected Factory"
     );
+    let base = session(
+        &env.sessions[1],
+        FactorySessionCommand::Dispute {
+            command: DisputeSessionCommand::CooperativeBase,
+        },
+    )?;
+    let cooperative_terms = FactoryPreparationTerms {
+        context: reopened,
+        cooperative_base_hex: base["cooperative_base_hex"].as_str().map(str::to_owned),
+        funders: vec![transitions::fee_wallet(rpc, options, 100_000_000)?],
+        intent: FactoryPreparationOperation::FullCustody {
+            retained: vec![FactoryReserveTerms {
+                type_hash: None,
+                reserve: "11500000000".into(),
+                business_ckb: "15700000000".into(),
+                amount: "0".into(),
+            }],
+            payouts: vec![],
+            type_scripts_hex: vec![],
+            access_manifest_root: canonical_hex(&[71; 32]),
+            reopen_dispute: false,
+        },
+        ..next_round
+    };
+    let cooperative_dir = store.join("cooperative");
+    let request = transitions::prepare(rpc, &env, &cooperative_dir, &cooperative_terms)?;
+    let cooperative = transitions::execute(rpc, &env, &cooperative_dir, &request, None)?;
+    let after = transitions::public_context(&env.sessions[1], &cooperative_dir.join("open.json"))?;
+    let (custody, _, _) = after.decode()?;
+    ensure!(
+        custody.state()?.phase() == morph_script_common::factory_multi_asset::FactoryPhase::Open
+            && after.rights == cooperative_terms.target_rights,
+        "cooperative Factory operation did not establish fresh Open custody"
+    );
     Ok(
         json!({"stale":stale, "corrected":latest, "selection":chosen, "recovered_selection":recovered,
-        "release":released, "child":child, "next_round":rollover,
+        "release":released, "child":child, "next_round":rollover, "cooperative":cooperative,
         "delay_blocks":delay.to_string(), "payout_ckb":"61", "peer_retained_ckb":"159",
         "external_occupied_capacity_shannons":payout_floor.to_string()}),
     )

@@ -242,6 +242,17 @@ impl Desktop {
         let summary = value.get("summary").unwrap_or(&value);
         for (i, (key, label)) in [
             ("channel_id", Text::Channel),
+            ("factory_id", Text::FactoryID),
+            ("successor_factory_id", Text::FactorySuccessorID),
+            (
+                "verified_recovery_signatures",
+                Text::FactoryRecoverySignatures,
+            ),
+            (
+                "verified_retirement_signatures",
+                Text::FactoryRetirementSignatures,
+            ),
+            ("update_number", Text::UpdateNumber),
             ("funding_context_id", Text::FundingContext),
             ("transaction_hash", Text::Transaction),
             ("state_number", Text::StateNumber),
@@ -265,6 +276,45 @@ impl Desktop {
                     .unwrap_or_else(|| summary[key].to_string());
                 card = card.child(self.copyable_fact(400 + i, self.t(label), raw, cx));
             }
+        }
+        if let (Some(count), Some(required)) = (
+            value["signature_count"].as_u64(),
+            value["required_signatures"].as_u64(),
+        ) {
+            card = card.child(d::caption(format!(
+                "{} {count}/{required}",
+                self.t(Text::FactoryVerifiedSignatures),
+            )));
+        }
+        if let Some(number) = value["cooperative_base"]["update_number"].as_str() {
+            card = card.child(self.copyable_fact(
+                430,
+                self.t(Text::FactoryCooperativeAllocation),
+                number.to_owned(),
+                cx,
+            ));
+        }
+        if let Some(rights) = value["rights"].as_array() {
+            let mut allocation = div().flex().flex_col().gap_2().child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(self.t(Text::FactoryAllocation)),
+            );
+            for (index, right) in rights.iter().enumerate() {
+                if let (Some(participant), Some(quantity)) =
+                    (right["participant"].as_str(), right["quantity"].as_str())
+                {
+                    let asset = right["asset_type"].as_str().unwrap_or("shannons");
+                    let kind = right["kind"].as_str().unwrap_or_default();
+                    allocation = allocation.child(self.copyable_fact(
+                        1000 + index,
+                        &format!("{quantity} {asset} · {kind}"),
+                        participant.to_owned(),
+                        cx,
+                    ));
+                }
+            }
+            card = card.child(allocation);
         }
         if self.result_checked {
             card = card.child(self.render_checked_terms(&value, cx));

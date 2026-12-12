@@ -107,6 +107,7 @@ impl PreparedFactoryRoot {
             &placeholders,
         )?;
         let request = FactorySigningRequest {
+            cooperative_base: None,
             role: FactorySigningRole::RootFunding,
             source: None,
             target: Some(self.predicted_custody()?),

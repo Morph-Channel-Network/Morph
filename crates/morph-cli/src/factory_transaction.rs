@@ -101,12 +101,21 @@ pub(crate) struct FactoryChildTerms {
 pub(crate) struct FactoryPreparationTerms {
     pub schema: String,
     pub context: FactoryPreparationContext,
+    /// Allocation reviewed by every member for an exact cooperative spend.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cooperative_base_hex: Option<String>,
     pub intent: FactoryPreparationOperation,
     pub target_rights: Vec<FactoryRightTerms>,
     pub cell_deps: Vec<StoredMultiAssetCellDep>,
     pub funders: Vec<FundingWallet>,
 }
 impl FactoryPreparationTerms {
+    fn cooperative_base(&self) -> Result<Option<Vec<u8>>> {
+        self.cooperative_base_hex
+            .as_deref()
+            .map(|base| decode_hex(base, wire::FACTORY_MULTI_ASSET_STATE_HEADER_LEN))
+            .transpose()
+    }
     #[cfg(feature = "devnet")]
     pub(crate) fn points(&self) -> Result<Vec<packed::OutPoint>> {
         crate::funding_wallets::funding_points(&self.funders)
@@ -209,6 +218,7 @@ impl FactoryPreparationTerms {
                 index: 0,
             };
             let request = FactorySigningRequest {
+                cooperative_base: self.cooperative_base()?,
                 role: FactorySigningRole::MetadataUpdate,
                 source: Some(source.clone()),
                 target: Some(target),
@@ -439,6 +449,7 @@ impl FactoryPreparationTerms {
             state_carrier_capacity: source.state_carrier_capacity,
         };
         let request = FactorySigningRequest {
+            cooperative_base: self.cooperative_base()?,
             role: FactorySigningRole::Transition,
             source: Some(source),
             target: Some(target),
@@ -724,6 +735,7 @@ impl FactoryPreparationTerms {
             .transpose()?;
         let request = FactorySigningRequest {
             role,
+            cooperative_base: self.cooperative_base()?,
             source: Some(source),
             target,
             transaction: transaction.raw().as_slice().to_vec(),
@@ -907,6 +919,7 @@ pub(crate) mod tests {
             data: Bytes::new(),
         }];
         let terms = FactoryPreparationTerms {
+            cooperative_base_hex: None,
             schema: "morph.factory_preparation_terms.v1".to_string(),
             target_rights: context.rights.clone(),
             context,

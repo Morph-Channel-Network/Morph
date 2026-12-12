@@ -4,7 +4,9 @@
 pub mod canonical_fields;
 pub mod capability_summary;
 pub mod conditional_packages;
+pub mod factory_context;
 pub mod factory_packets;
+pub mod factory_succession;
 pub mod factory_transition_packages;
 pub mod multi_asset_close;
 pub mod multi_asset_funding;

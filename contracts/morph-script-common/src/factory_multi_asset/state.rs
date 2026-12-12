@@ -23,6 +23,8 @@ pub const FACTORY_STATE_WITNESS_BEGIN_DISPUTE: u16 = 4;
 pub const FACTORY_STATE_WITNESS_PUBLISH_VOTE: u16 = 5;
 pub const FACTORY_STATE_WITNESS_SELECT: u16 = 6;
 pub const FACTORY_DISPUTE_VOTE_DOMAIN: &[u8] = b"CKB_MORPH_FACTORY_DISPUTE_VOTE_V1";
+pub const FACTORY_COOPERATIVE_MAGIC: &[u8; 8] = b"MORPHFC!";
+const FACTORY_COOPERATIVE_DOMAIN: &[u8] = b"CKB_MORPH_FACTORY_COOPERATIVE_V1";
 const FACTORY_DISPUTE_DELAY_DOMAIN: &[u8] = b"CKB_MORPH_FACTORY_DISPUTE_DELAY_V1";
 pub const FACTORY_DISPUTE_TYPE_ARGS_LEN: usize = FACTORY_MULTI_ASSET_TYPE_ARGS_LEN + 8;
 
@@ -327,6 +329,49 @@ impl<'a> FactoryTypeProfile<'a> {
         }
         Ok(())
     }
+}
+
+/// The exact all-member operation commits this allocation in its signing
+/// digest. A portable vote on the same allocation has no spending authority.
+pub fn parse_factory_cooperative_base(raw: &[u8]) -> Result<FactoryMultiAssetStateHeader<'_>> {
+    if !raw.starts_with(FACTORY_COOPERATIVE_MAGIC) {
+        return mismatch();
+    }
+    FactoryMultiAssetStateHeader::parse(&raw[FACTORY_COOPERATIVE_MAGIC.len()..])
+}
+
+pub fn validate_factory_cooperative_base(
+    profile: &FactoryTypeProfile,
+    live: &FactoryMultiAssetStateHeader,
+    base: &FactoryMultiAssetStateHeader,
+) -> Result<()> {
+    profile.validate_header(live)?;
+    profile.validate_header(base)?;
+    if profile.challenge_since.is_none()
+        || live.phase() != FactoryPhase::Open
+        || !live.vaults_are_bound()
+        || !live.same_identity(base)
+        || !live.same_custody(base)
+        || live.access_manifest_root() != base.access_manifest_root()
+        || live.non_interference_digest() != base.non_interference_digest()
+        || (live.as_bytes() != base.as_bytes()
+            && (base.phase() != FactoryPhase::Challenging
+                || base.update_number() <= live.update_number()))
+    {
+        return mismatch();
+    }
+    Ok(())
+}
+
+pub fn factory_cooperative_digest(
+    base: &FactoryMultiAssetStateHeader,
+    exact_operation_digest: &[u8; 32],
+) -> [u8; 32] {
+    blake2b256(&[
+        FACTORY_COOPERATIVE_DOMAIN,
+        base.as_bytes(),
+        exact_operation_digest,
+    ])
 }
 
 pub fn parse_factory_multi_asset_type_args(raw: &[u8]) -> Result<&[u8]> {

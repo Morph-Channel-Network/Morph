@@ -19,7 +19,7 @@ use crate::persistence::{lock_private_path, require_private_file};
 use crate::preproduction::PreproductionEnvelope;
 
 const CONFIG_SCHEMA: &str = "morph.factory_experiment_admission.v1";
-const LEDGER_SCHEMA: &str = "morph.factory_admission_ledger.v1";
+const LEDGER_SCHEMA: &str = "morph.factory_admission_ledger.v2";
 const MAX_LEDGER_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -153,6 +153,15 @@ impl Admission {
         );
         let envelope: PreproductionEnvelope = read_bounded_json(&config.envelope, 64 * 1024)?;
         envelope.validate()?;
+        if envelope.factory.local_three_member_departure {
+            let endpoint = url::Url::parse(&config.rpc_url)?;
+            ensure!(
+                endpoint
+                    .host_str()
+                    .is_some_and(|host| matches!(host, "127.0.0.1" | "[::1]" | "localhost")),
+                "three-member Factory qualification requires a loopback devnet RPC"
+            );
+        }
         Ok(Self {
             config,
             identity,
@@ -242,13 +251,26 @@ struct ChannelReservation {
 #[serde(deny_unknown_fields)]
 struct FactoryHistory {
     factory_id: Bytes32,
-    root_request: Bytes32,
+    origin: FactoryOrigin,
     requests: Vec<FactorySigningRequest>,
     /// Includes activation and canonical reconciliation observations; never pruned.
     observed: Vec<FactoryCustody>,
     /// Terminal requests remain reserved across closure and orphaning.
     canonical_closures: Vec<Bytes32>,
     active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+enum FactoryOrigin {
+    Root {
+        request_id: Bytes32,
+    },
+    Succession {
+        predecessor: Bytes32,
+        bridge: Bytes32,
+        initial: Box<FactoryCustody>,
+    },
 }
 
 impl Ledger {
@@ -273,16 +295,40 @@ impl Ledger {
                 factories.insert(history.factory_id),
                 "duplicate Factory ledger identity"
             );
-            let root = history
-                .requests
-                .first()
-                .context("Factory ledger lost its root request")?;
-            ensure!(
-                root.role == FactorySigningRole::RootFunding
-                    && root.request_id()? == history.root_request
-                    && request_factory_id(root)? == history.factory_id,
-                "Factory ledger root history differs"
-            );
+            match &history.origin {
+                FactoryOrigin::Root { request_id } => {
+                    let root = history
+                        .requests
+                        .first()
+                        .context("Factory ledger lost its root request")?;
+                    ensure!(
+                        root.role == FactorySigningRole::RootFunding
+                            && root.request_id()? == *request_id
+                            && request_factory_id(root)? == history.factory_id,
+                        "Factory ledger root history differs"
+                    );
+                }
+                FactoryOrigin::Succession {
+                    predecessor,
+                    bridge,
+                    initial,
+                } => {
+                    initial.validate()?;
+                    let header = initial.state()?;
+                    ensure!(
+                        factories.contains(predecessor)
+                            && predecessor != &history.factory_id
+                            && history.observed.contains(initial)
+                            && header.factory_id() == history.factory_id
+                            && header.chain_id() == genesis
+                            && initial
+                                .vault_outpoints
+                                .iter()
+                                .all(|vault| &vault.tx_hash == bridge),
+                        "Factory ledger successor origin differs"
+                    );
+                }
+            }
             let mut requests = BTreeSet::new();
             for request in &history.requests {
                 request.validate_for_review(&request.members()?)?;
@@ -413,7 +459,7 @@ impl Ledger {
         if existing.is_none() {
             next.factories.push(FactoryHistory {
                 factory_id,
-                root_request: id,
+                origin: FactoryOrigin::Root { request_id: id },
                 requests: vec![],
                 observed: vec![],
                 canonical_closures: vec![],
@@ -446,7 +492,10 @@ impl Ledger {
         for history in &self.factories {
             // Charge the peak Factory plus every reserved child, including
             // alternative spends. Conservative overlap cannot hide real value.
-            let mut peak = 0u64;
+            let mut peak = match &history.origin {
+                FactoryOrigin::Root { .. } => 0,
+                FactoryOrigin::Succession { initial, .. } => custody_capacity(initial)?,
+            };
             let mut children = 0u64;
             for item in &history.requests {
                 for custody in item.source.iter().chain(&item.target) {
@@ -568,6 +617,7 @@ fn same_request(left: &FactorySigningRequest, right: &FactorySigningRequest) -> 
         && left.target == right.target
         && left.transaction == right.transaction
         && left.witness == right.witness
+        && left.cooperative_base == right.cooperative_base
         && left.target_rights == right.target_rights
 }
 
@@ -606,8 +656,13 @@ fn validate_shape(
         request.validate(&members)?;
     }
     ensure!(
-        members.len() == envelope.factory.participant_count as usize,
-        "Factory experiment admits exactly two members"
+        members.len() == envelope.factory.participant_count as usize
+            || (envelope.factory.local_three_member_departure
+                && members.len() == 3
+                && request.source.iter().chain(&request.target).all(|custody| {
+                    custody.challenge_since().is_ok_and(|delay| delay.is_some())
+                })),
+        "Factory roster falls outside the controlled experiment"
     );
     ensure!(
         request.child_count()? <= envelope.factory.max_children_per_transaction as usize,
@@ -885,7 +940,132 @@ fn reconcile_closures(rpc: &crate::rpc::CkbRpcClient, ledger: &mut Ledger) -> Re
             // Missing, orphaned or unverifiable closure reserves its slot.
             Ok(false)
         }
-    })
+    })?;
+    for index in 0..ledger.factories.len() {
+        let FactoryOrigin::Succession {
+            predecessor,
+            bridge,
+            ..
+        } = ledger.factories[index].origin
+        else {
+            continue;
+        };
+        let committed = rpc.transaction(bridge.into())?.tx_status.status
+            == ckb_jsonrpc_types::Status::Committed;
+        if committed {
+            crate::rpc::canonical_transaction(rpc, bridge.into(), 1)?;
+            ledger
+                .factories
+                .iter_mut()
+                .find(|history| history.factory_id == predecessor)
+                .context("succession predecessor is absent")?
+                .active = false;
+        } else {
+            ledger.factories[index].active = false;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "devnet")]
+pub(crate) fn require_succession_profile(
+    rpc: &crate::rpc::CkbRpcClient,
+    config: &Path,
+    contracts: &Path,
+) -> Result<()> {
+    let admission = Admission::load(config, contracts)?;
+    verify_rpc_identity(&admission.config, rpc)?;
+    ensure!(
+        admission.envelope.factory.local_three_member_departure,
+        "Factory succession requires the isolated three-member qualification profile"
+    );
+    Ok(())
+}
+
+/// Record one canonically activated successor. The bridge retires the source
+/// slot and every child allocation remains attributed to its original history.
+#[cfg(feature = "devnet")]
+pub(crate) fn observe_succession(
+    rpc: &crate::rpc::CkbRpcClient,
+    config: &Path,
+    contracts: &Path,
+    source: &FactoryCustody,
+    successor: &FactoryCustody,
+    bridge: Bytes32,
+) -> Result<()> {
+    let admission = Admission::load(config, contracts)?;
+    require_succession_profile(rpc, config, contracts)?;
+    let before = source.state()?;
+    let after = successor.state()?;
+    let old_id: Bytes32 = before.factory_id().try_into()?;
+    let new_id: Bytes32 = after.factory_id().try_into()?;
+    ensure!(
+        old_id != new_id
+            && after.chain_id() == before.chain_id()
+            && successor
+                .vault_outpoints
+                .iter()
+                .all(|point| point.tx_hash == bridge)
+            && custody_capacity(successor)? <= custody_capacity(source)?
+            && after.phase() == wire::FactoryPhase::Open
+            && after.update_number() == 0,
+        "successor custody differs from the admitted retirement bridge"
+    );
+    let _lock = lock_private_path(&admission.config.ledger)?;
+    let mut ledger = admission.load_ledger()?;
+    let predecessor = ledger
+        .factories
+        .iter_mut()
+        .find(|history| history.factory_id == old_id)
+        .context("retiring Factory has no admission history")?;
+    ensure!(
+        predecessor.observed.contains(source),
+        "retirement source was never admitted"
+    );
+    predecessor.active = false;
+    if let Some(saved) = ledger
+        .factories
+        .iter_mut()
+        .find(|history| history.factory_id == new_id)
+    {
+        let FactoryOrigin::Succession {
+            predecessor,
+            bridge: expected,
+            initial,
+        } = &saved.origin
+        else {
+            anyhow::bail!("successor Factory id already has a root origin");
+        };
+        ensure!(
+            *predecessor == old_id
+                && *expected == bridge
+                && initial.identity_matches(successor)?
+                && initial.header == successor.header,
+            "successor activation differs from retained authority"
+        );
+        if !saved.observed.contains(successor) {
+            saved.observed.push(successor.clone());
+        }
+    } else {
+        ledger.factories.push(FactoryHistory {
+            factory_id: new_id,
+            origin: FactoryOrigin::Succession {
+                predecessor: old_id,
+                bridge,
+                initial: Box::new(successor.clone()),
+            },
+            requests: vec![],
+            observed: vec![successor.clone()],
+            canonical_closures: vec![],
+            active: true,
+        });
+    }
+    reconcile_closures(rpc, &mut ledger)?;
+    ensure!(
+        ledger.pilot_capacity()? <= admission.envelope.channel.max_total_pilot_capacity_shannons,
+        "Factory succession exceeds admitted custody exposure"
+    );
+    admission.save(&ledger)
 }
 
 /// Call only after the existing canonical confirmation/activation verifier.

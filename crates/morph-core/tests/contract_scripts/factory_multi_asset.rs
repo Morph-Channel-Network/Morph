@@ -718,6 +718,56 @@ fn factory_dispute_selects_the_latest_vote_and_closes_stale_spending_paths() {
 }
 
 #[test]
+#[ignore = "requires built RISC-V scripts"]
+fn unanimous_factory_materialisation_spends_open_custody_with_the_exact_allocation() {
+    let since = relative_block_since(12).unwrap();
+    let fixture = build_factory_profile_with_delay(0, true, 1, true, 2, false, Some(since));
+    let tx = &fixture.materialisation;
+    let old = WitnessArgs::from_slice(&tx.witnesses().get(0).unwrap().raw_data()).unwrap();
+    let raw = old.output_type().to_opt().unwrap().raw_data();
+    let frame = factory::FactoryMaterialisationWitness::parse(&raw).unwrap();
+    let mut base = fixture.header;
+    base.update_number = 3;
+    base.state_root = [27; 32];
+    base.phase = factory::FactoryPhase::Challenging;
+    let data = base.encode().unwrap();
+    let base = factory::FactoryMultiAssetStateHeader::parse(&data).unwrap();
+    let digest = factory::factory_cooperative_digest(&base, &frame.intent().signing_digest());
+    let keys = [core::array::from_fn(|index| {
+        frame.child_pubkey(0, index).unwrap().to_vec()
+    })];
+    let evidence = morph_core::encode_factory_materialisation_public_witness(
+        frame.intent().as_bytes(),
+        &factory_auth(&digest, 2),
+        &keys,
+    )
+    .unwrap();
+    let signed = |data: &[u8], evidence: &[u8]| {
+        let input = [factory::FACTORY_COOPERATIVE_MAGIC.as_slice(), data].concat();
+        tx.as_advanced_builder()
+            .set_witnesses(vec![
+                WitnessArgs::new_builder()
+                    .input_type(Some(Bytes::from(input)).pack())
+                    .output_type(Some(Bytes::copy_from_slice(evidence)).pack())
+                    .build()
+                    .as_bytes()
+                    .pack(),
+            ])
+            .build()
+    };
+    let vm = &fixture.template.context;
+    assert!(vm.verify_tx(tx, MAX_CYCLES).is_err());
+    vm.verify_tx(&signed(&data, &evidence), MAX_CYCLES).unwrap();
+    let mut altered = base.fields();
+    altered.state_root = [28; 32];
+    assert!(
+        vm.verify_tx(&signed(&altered.encode().unwrap(), &evidence), MAX_CYCLES)
+            .is_err()
+    );
+    assert!(vm.verify_tx(&signed(&data, &raw), MAX_CYCLES).is_err());
+}
+
+#[test]
 #[ignore = "requires make build-contracts"]
 fn factory_multi_asset_maximum_script_profile_has_a_measured_cycle_bound() {
     let fixture = build_factory_profile(8, false, 4, true, 16, true);

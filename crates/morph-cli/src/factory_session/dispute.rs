@@ -3,6 +3,7 @@ use crate::factory_packets::{
     FactoryDisputeReceipt, FactoryRightTerms, StoredFactoryDisputeCertificate,
     StoredFactoryDisputeProposal,
 };
+use anyhow::Context;
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum DisputeSessionCommand {
@@ -27,6 +28,30 @@ pub(crate) enum DisputeSessionCommand {
         #[arg(long)]
         signature: PathBuf,
     },
+    /// Recover a saved local receipt without invoking the participant key.
+    ExportReceipt {
+        #[arg(long)]
+        signing_digest: String,
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// Complete a reserved vote from another member's full certificate.
+    Import {
+        #[arg(long)]
+        certificate: PathBuf,
+    },
+    /// Restore receipts from a canonical publication of a saved proposal.
+    #[cfg(feature = "devnet")]
+    ImportPublished {
+        #[arg(long)]
+        transaction_hash: String,
+        #[arg(long)]
+        rpc_url: String,
+        #[arg(long, default_value_t = 1)]
+        min_confirmations: u64,
+    },
+    /// Read the complete local allocation for a cooperative physical operation.
+    CooperativeBase,
     /// Export the complete co-signed allocation and its proof data for recovery.
     Export {
         #[arg(long)]
@@ -66,14 +91,53 @@ pub(super) fn run(
         DisputeSessionCommand::AddSignature { signature } => {
             let receipt: FactoryDisputeReceipt = read_bounded_json(&signature, 4096)?;
             let (digest, signature) = receipt.decode()?;
-            ensure!(
-                digest == session.journal.pending_dispute_digest()?,
-                "dispute receipt is for another allocation"
-            );
-            let complete = session.journal.record_dispute_signature(signature)?;
+            let complete = session.journal.add_dispute_receipt(&digest, signature)?;
             session.save(path)?;
             Ok(json!({"complete":complete}))
         }
+        DisputeSessionCommand::ExportReceipt {
+            signing_digest,
+            output,
+        } => {
+            let digest = hash(&signing_digest)?;
+            let receipt = session.journal.local_dispute_receipt(&digest)?;
+            let stored = FactoryDisputeReceipt::from_core(&digest, receipt);
+            write_private_immutable(&output, &serde_json::to_vec_pretty(&stored)?)?;
+            Ok(json!({"receipt":output}))
+        }
+        DisputeSessionCommand::Import { certificate } => {
+            let package: StoredFactoryDisputeCertificate =
+                read_bounded_json(&certificate, 1024 * 1024)?;
+            let custody = session.journal.current().context("no observed Factory")?;
+            let certificate = package.decode(custody, session.journal.members())?;
+            let update = certificate.proposal.state()?.update_number();
+            session.journal.import_dispute_certificate(certificate)?;
+            session.save(path)?;
+            Ok(json!({"complete":true,"update_number":update.to_string()}))
+        }
+        DisputeSessionCommand::CooperativeBase => {
+            let base = session.journal.cooperative_base()?;
+            let state =
+                morph_script_common::factory_multi_asset::FactoryMultiAssetStateHeader::parse(base)
+                    .map_err(morph_core::MultiAssetError::from)?;
+            Ok(json!({
+                "cooperative_base_hex":canonical_hex(base),
+                "update_number":state.update_number().to_string(),
+                "state_root":canonical_hex(state.state_root()),
+            }))
+        }
+        #[cfg(feature = "devnet")]
+        DisputeSessionCommand::ImportPublished {
+            transaction_hash,
+            rpc_url,
+            min_confirmations,
+        } => import_publication(
+            path,
+            session,
+            &transaction_hash,
+            &rpc_url,
+            min_confirmations,
+        ),
         DisputeSessionCommand::Export { output } => {
             let custody = session
                 .journal
@@ -90,6 +154,90 @@ pub(super) fn run(
             )
         }
     }
+}
+
+#[cfg(feature = "devnet")]
+fn import_publication(
+    path: &Path,
+    session: &mut FactorySession,
+    transaction_hash: &str,
+    rpc_url: &str,
+    depth: u64,
+) -> Result<Value> {
+    use morph_script_common::factory_multi_asset as wire;
+    session.verify_admission_binding()?;
+    let current = session.journal.current().context("no observed Factory")?;
+    crate::factory_artifacts::validate_custody_artifacts(current, &session.contracts_dir)?;
+    let endpoint = crate::multi_asset_session_chain::rpc_endpoint(rpc_url)?;
+    let rpc = crate::rpc::CkbRpcClient::new(endpoint.as_str())?;
+    let checkpoint = rpc.tip_header()?;
+    let live = current.state()?;
+    ensure!(
+        rpc.genesis_block_hash()?
+            .is_some_and(|genesis| genesis.0 == live.chain_id()),
+        "Factory publication belongs to another canonical chain"
+    );
+    let (tx, inclusion) =
+        crate::rpc::canonical_transaction(&rpc, hash(transaction_hash)?.into(), depth)?;
+    let output = tx
+        .raw()
+        .outputs()
+        .get(0)
+        .context("publication has no Factory State output")?;
+    ensure!(
+        output
+            .type_()
+            .to_opt()
+            .is_some_and(|ty| ty.as_slice() == current.state_type)
+            && output.lock().as_slice() == current.state_lock
+            && u64::from(output.capacity()) == current.state_carrier_capacity,
+        "publication does not create this Factory authority"
+    );
+    let witness = tx
+        .witnesses()
+        .get(0)
+        .context("publication witness is missing")?
+        .raw_data();
+    let witness = packed::WitnessArgs::from_slice(&witness)?;
+    let frame = witness
+        .input_type()
+        .to_opt()
+        .context("publication allocation frame is missing")?
+        .raw_data();
+    let frame =
+        wire::FactoryMultiAssetStateWitness::parse(&frame).map_err(MultiAssetError::from)?;
+    ensure!(
+        frame.kind() == wire::FACTORY_STATE_WITNESS_PUBLISH_VOTE,
+        "transaction is not a Factory vote publication"
+    );
+    let header = tx
+        .raw()
+        .outputs_data()
+        .get(0)
+        .context("Factory allocation header is missing")?
+        .raw_data();
+    let state =
+        wire::FactoryMultiAssetStateHeader::parse(&header).map_err(MultiAssetError::from)?;
+    frame
+        .validate_header(&state)
+        .map_err(MultiAssetError::from)?;
+    let auth = frame.signatures().map_err(MultiAssetError::from)?;
+    let mut signatures = Vec::new();
+    for index in 0..usize::from(auth.count()) {
+        signatures.push(FactoryParticipantSignature {
+            participant: auth.participant(index).try_into()?,
+            pubkey_sec1: auth.pubkey(index).to_vec(),
+            signature: auth.signature(index).to_vec(),
+        });
+    }
+    crate::devnet::factory_operator::verify_checkpoint(&rpc, &checkpoint)?;
+    session
+        .journal
+        .import_dispute_publication(&header, signatures)?;
+    session.save(path)?;
+    Ok(
+        json!({"complete":true,"update_number":state.update_number().to_string(),"inclusion":inclusion}),
+    )
 }
 
 #[cfg(feature = "devnet")]

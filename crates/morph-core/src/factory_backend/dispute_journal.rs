@@ -56,6 +56,34 @@ impl FactorySignerJournal {
         Ok(live)
     }
 
+    fn ensure_dispute_writable(&self) -> FactoryBackendResult<()> {
+        let live = self.opened_dispute()?;
+        if self.snapshot.requests.iter().any(|entry| {
+            entry.reservation_sequence.is_some()
+                && entry.request.cooperative_base.is_some()
+                && entry.request.source.as_ref() == Some(live)
+        }) {
+            return Err(FactoryBackendError::ConflictingVote);
+        }
+        Ok(())
+    }
+
+    /// Consult the complete local allocation before approving a cooperative
+    /// spend. A pending signature exchange may already have escaped to peers.
+    pub fn cooperative_base(&self) -> FactoryBackendResult<&[u8]> {
+        let live = self.opened_dispute()?;
+        if let Some(index) = self.dispute_index(live)? {
+            let history = &self.snapshot.disputes[index];
+            if history.pending.is_some() {
+                return Err(FactoryBackendError::PendingRequest);
+            }
+            if let Some(latest) = &history.latest {
+                return Ok(&latest.proposal.header);
+            }
+        }
+        Ok(&live.header)
+    }
+
     pub(super) fn validate_disputes(&self) -> FactoryBackendResult<()> {
         let mut contexts = BTreeSet::new();
         for history in &self.snapshot.disputes {
@@ -142,6 +170,7 @@ impl FactorySignerJournal {
 
     pub fn accept_dispute(&mut self, proposal: FactoryDisputeProposal) -> FactoryBackendResult<()> {
         self.validate()?;
+        self.ensure_dispute_writable()?;
         let (live, previous, previous_rights) = self.dispute_base()?;
         proposal.validate_successor(live, self.members(), &previous, previous_rights)?;
         let index = self.dispute_index(live)?;
@@ -177,6 +206,7 @@ impl FactorySignerJournal {
 
     pub fn reserve_dispute_signature(&mut self) -> FactoryBackendResult<Bytes32> {
         self.validate()?;
+        self.ensure_dispute_writable()?;
         let live = self.opened_dispute()?;
         let index = self
             .dispute_index(live)?
@@ -200,7 +230,7 @@ impl FactorySignerJournal {
         receipt: FactoryParticipantSignature,
     ) -> FactoryBackendResult<bool> {
         self.validate()?;
-        let live = self.opened_dispute()?;
+        let live = self.current().ok_or(FactoryBackendError::WrongContext)?;
         let index = self
             .dispute_index(live)?
             .ok_or(FactoryBackendError::UnknownRequest)?;
@@ -246,6 +276,120 @@ impl FactorySignerJournal {
         Ok(false)
     }
 
+    /// Recover the exact receipt already stored by this signer. No key is
+    /// needed after an interrupted exchange or after a challenge starts.
+    pub fn local_dispute_receipt(
+        &self,
+        digest: &Bytes32,
+    ) -> FactoryBackendResult<&FactoryParticipantSignature> {
+        let live = self.current().ok_or(FactoryBackendError::WrongContext)?;
+        let history = self
+            .dispute_index(live)?
+            .and_then(|index| self.snapshot.disputes.get(index))
+            .ok_or(FactoryBackendError::UnknownRequest)?;
+        let sources = history
+            .pending
+            .iter()
+            .map(|vote| (&vote.proposal, vote.signatures.as_slice()))
+            .chain(
+                history
+                    .latest
+                    .iter()
+                    .map(|vote| (&vote.proposal, vote.signatures.as_slice())),
+            );
+        for (proposal, signatures) in sources {
+            if &proposal.signing_digest(live)? == digest {
+                return signatures
+                    .iter()
+                    .find(|receipt| receipt.participant == self.local_participant())
+                    .ok_or(FactoryBackendError::UnreservedSignature);
+            }
+        }
+        Err(FactoryBackendError::UnknownRequest)
+    }
+
+    /// Restore a co-signed allocation from any member's complete package.
+    /// A package cannot create local signing authority or overwrite a vote.
+    pub fn import_dispute_certificate(
+        &mut self,
+        certificate: FactoryDisputeCertificate,
+    ) -> FactoryBackendResult<()> {
+        self.validate()?;
+        let live = self.current().ok_or(FactoryBackendError::WrongContext)?;
+        certificate.validate(live, self.members())?;
+        let index = self
+            .dispute_index(live)?
+            .ok_or(FactoryBackendError::UnknownRequest)?;
+        let history = &self.snapshot.disputes[index];
+        if history.latest.as_ref() == Some(&certificate) {
+            return Ok(());
+        }
+        let pending = history
+            .pending
+            .as_ref()
+            .ok_or(FactoryBackendError::UnknownRequest)?;
+        if !pending.reserved || pending.proposal != certificate.proposal {
+            return Err(FactoryBackendError::UnreservedSignature);
+        }
+        if !pending
+            .signatures
+            .iter()
+            .all(|known| certificate.signatures.contains(known))
+        {
+            return Err(FactoryBackendError::ConflictingVote);
+        }
+        let history = &mut self.snapshot.disputes[index];
+        history.latest = Some(certificate);
+        history.pending = None;
+        Ok(())
+    }
+
+    /// Recover from a verified publication using the proposal data kept
+    /// before signing. The on-chain certificate carries the missing receipts.
+    pub fn import_dispute_publication(
+        &mut self,
+        header: &[u8],
+        signatures: Vec<FactoryParticipantSignature>,
+    ) -> FactoryBackendResult<()> {
+        let live = self.current().ok_or(FactoryBackendError::WrongContext)?;
+        let history = self
+            .dispute_index(live)?
+            .and_then(|index| self.snapshot.disputes.get(index))
+            .ok_or(FactoryBackendError::UnknownRequest)?;
+        let known = history
+            .pending
+            .iter()
+            .map(|pending| &pending.proposal)
+            .chain(history.latest.iter().map(|latest| &latest.proposal))
+            .find(|proposal| proposal.header == header)
+            .ok_or(FactoryBackendError::InvalidRights)?
+            .clone();
+        self.import_dispute_certificate(FactoryDisputeCertificate {
+            proposal: known,
+            signatures,
+        })
+    }
+
+    /// Validate the digest before recording a receipt, including a retry after
+    /// a previously imported receipt completed the certificate.
+    pub fn add_dispute_receipt(
+        &mut self,
+        digest: &Bytes32,
+        receipt: FactoryParticipantSignature,
+    ) -> FactoryBackendResult<bool> {
+        let live = self.current().ok_or(FactoryBackendError::WrongContext)?;
+        if let Some(latest) = self.latest_dispute_certificate()?
+            && &latest.proposal.signing_digest(live)? == digest
+            && latest.signatures.contains(&receipt)
+        {
+            return Ok(true);
+        }
+        if &self.pending_dispute_digest()? != digest {
+            return Err(FactoryBackendError::WrongContext);
+        }
+        self.record_dispute_signature(receipt)
+    }
+
     pub fn latest_dispute_certificate(
         &self,
     ) -> FactoryBackendResult<Option<&FactoryDisputeCertificate>> {
@@ -256,7 +400,7 @@ impl FactorySignerJournal {
     }
 
     pub fn pending_dispute_digest(&self) -> FactoryBackendResult<Bytes32> {
-        let live = self.opened_dispute()?;
+        let live = self.current().ok_or(FactoryBackendError::WrongContext)?;
         let index = self
             .dispute_index(live)?
             .ok_or(FactoryBackendError::UnknownRequest)?;

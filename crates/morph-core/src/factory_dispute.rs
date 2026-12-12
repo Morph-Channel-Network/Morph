@@ -76,7 +76,7 @@ impl FactoryDisputeProposal {
             .dispute_vote_digest(&custody.dispute_authority_hash()?)?)
     }
 
-    fn validate_snapshot(
+    pub fn validate_snapshot(
         &self,
         custody: &FactoryCustody,
         members: &[FactoryParticipantKey],
@@ -143,7 +143,7 @@ impl FactoryDisputeProposal {
         Ok(())
     }
 
-    pub(crate) fn validate_receipt(
+    pub fn validate_receipt(
         &self,
         custody: &FactoryCustody,
         members: &[FactoryParticipantKey],

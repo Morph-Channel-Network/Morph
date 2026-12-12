@@ -177,6 +177,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -
     let mut rights = before.rights.clone();
     rights[0].quantity = "26100000000".to_string();
     let terms = FactoryPreparationTerms {
+        cooperative_base_hex: None,
         schema: "morph.factory_preparation_terms.v1".to_string(),
         context: before.clone(),
         intent: FactoryPreparationOperation::ReducedChild {
@@ -227,6 +228,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -
     retained_rights[0].quantity = "6100000000".to_string();
     retained_rights[1].quantity = "13000000000".to_string();
     let retained_terms = FactoryPreparationTerms {
+        cooperative_base_hex: None,
         schema: terms.schema.clone(),
         context: retained_context,
         intent: FactoryPreparationOperation::Materialise {
@@ -292,6 +294,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, context: &Context<'_>, directory: &Path) -
         Some(blake2b256(&terminal_source.state_type)),
     )?;
     let terminal_terms = FactoryPreparationTerms {
+        cooperative_base_hex: None,
         schema: terms.schema.clone(),
         context: terminal_context,
         intent: FactoryPreparationOperation::Materialise {

@@ -1,11 +1,11 @@
 {
   "schema": "morph.preproduction_envelope.v3",
   "release_profile": "morph-current-custody",
-  "effective_date": "2026-11-05",
-  "review_by": "2026-12-04",
+  "effective_date": "2026-12-12",
+  "review_by": "2027-01-10",
   "approval_timezone": "Asia/Shanghai",
-  "effective_unix": 1793808000,
-  "review_by_unix": 1796399999,
+  "effective_unix": 1797004800,
+  "review_by_unix": 1799596799,
   "approved_networks": [
     "devnet"
   ],

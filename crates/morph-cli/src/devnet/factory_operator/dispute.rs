@@ -31,6 +31,10 @@ pub(crate) enum DisputeCommand {
 pub(crate) struct TxOptions {
     #[arg(long)]
     pub context: PathBuf,
+    /// Read the current State at this OutPoint against the saved custody.
+    /// Used for correction when another publisher withheld the older snapshot.
+    #[arg(long)]
+    pub live_state_out_point: Option<String>,
     #[arg(long)]
     pub fee_out_point: String,
     #[arg(long)]
@@ -68,7 +72,7 @@ pub(crate) struct RecoverOptions {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Attempt {
-    before: FactoryPreparationContext,
+    before: StoredFactoryCustody,
     after: FactoryPreparationContext,
 }
 
@@ -106,11 +110,33 @@ pub(super) fn run(rpc: &CkbRpcClient, command: DisputeCommand) -> Result<Value> 
         "Factory dispute fee exceeds the requested maximum"
     );
     let context: FactoryPreparationContext = read_bounded_json(&options.context, 4 * 1024 * 1024)?;
-    let (source, members, mut rights) = context.decode()?;
+    let (saved, members, mut rights) = context.decode()?;
+    let mut source = saved.clone();
+    let checkpoint = rpc.tip_header()?;
+    if let Some(point) = &options.live_state_out_point {
+        ensure!(
+            certificate.is_some(),
+            "live State override requires a complete Factory vote"
+        );
+        let point = parse_out_point(point)?;
+        let cell = load_canonical_live_cell(rpc, point.clone())?;
+        source.state_out_point = MultiAssetOutPoint {
+            tx_hash: point.tx_hash().unpack(),
+            index: point.index().unpack(),
+        };
+        source.header = cell.data.to_vec();
+        validate_live_custody(rpc, &source, &options.contracts_dir)?;
+        verify_checkpoint(rpc, &checkpoint)?;
+        crate::admission::observe_dispute_custody(
+            &options.admission_config,
+            &options.contracts_dir,
+            &saved,
+            &source,
+        )?;
+    }
     let delay = source
         .challenge_since()?
         .ok_or_else(|| anyhow!("Factory has no dispute mode"))?;
-    let checkpoint = rpc.tip_header()?;
     validate_live_custody(rpc, &source, &options.contracts_dir)?;
     crate::admission::observe_custody(&options.admission_config, &options.contracts_dir, &source)?;
     let mut target = source.clone();
@@ -164,7 +190,7 @@ pub(super) fn run(rpc: &CkbRpcClient, command: DisputeCommand) -> Result<Value> 
     after.rights = rights.iter().map(FactoryRightTerms::from_core).collect();
     after.decode()?;
     let attempt = Attempt {
-        before: context,
+        before: StoredFactoryCustody::from_core(&source)?,
         after,
     };
     let path = options.store_dir.join(format!(
@@ -206,7 +232,7 @@ fn write_context(
 
 fn recover(rpc: &CkbRpcClient, options: RecoverOptions) -> Result<Value> {
     let attempt: Attempt = read_bounded_json(&options.attempt, 8 * 1024 * 1024)?;
-    let (source, members, _) = attempt.before.decode()?;
+    let source = attempt.before.decode()?;
     let (target, target_members, _) = attempt.after.decode()?;
     let tx = read_transaction(&options.transaction)?;
     let hash = tx.calc_tx_hash();
@@ -214,7 +240,8 @@ fn recover(rpc: &CkbRpcClient, options: RecoverOptions) -> Result<Value> {
         target.state_out_point.tx_hash.as_slice() == hash.as_slice()
             && target.state_out_point.index == 0
             && source.identity_matches(&target)?
-            && members == target_members
+            && morph_core::factory_membership_commitment(&target_members)?
+                == source.state()?.participants_commitment()
             && tx
                 .raw()
                 .inputs()

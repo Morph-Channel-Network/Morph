@@ -14,7 +14,7 @@ use crate::multi_asset_packages::{canonical_hex, decode_hex, read_bounded_json};
 use crate::persistence::required_option;
 
 pub const CUSTODY_SCHEMA: &str = "morph.factory_custody.v1";
-pub const REQUEST_SCHEMA: &str = "morph.factory_request.v1";
+pub const REQUEST_SCHEMA: &str = "morph.factory_request.v2";
 pub const SIGNATURE_SCHEMA: &str = "morph.factory_signature.v1";
 const DISPUTE_PROPOSAL_SCHEMA: &str = "morph.factory_dispute_proposal.v1";
 const DISPUTE_CERTIFICATE_SCHEMA: &str = "morph.factory_dispute_certificate.v1";
@@ -229,6 +229,8 @@ pub struct StoredFactoryRequest {
     pub target: Option<StoredFactoryCustody>,
     pub raw_transaction_hex: String,
     pub witness_hex: String,
+    #[serde(deserialize_with = "required_option")]
+    pub cooperative_base_hex: Option<String>,
     pub target_rights: Vec<FactoryRightTerms>,
     pub deliveries: Vec<StoredFactoryDelivery>,
 }
@@ -249,6 +251,7 @@ impl StoredFactoryRequest {
                 .transpose()?,
             raw_transaction_hex: canonical_hex(&value.transaction),
             witness_hex: canonical_hex(&value.witness),
+            cooperative_base_hex: value.cooperative_base.as_deref().map(canonical_hex),
             target_rights: value
                 .target_rights
                 .iter()
@@ -292,6 +295,11 @@ impl StoredFactoryRequest {
                 .transpose()?,
             transaction: decode_hex(&self.raw_transaction_hex, FACTORY_MAX_TRANSACTION_BYTES)?,
             witness: decode_hex(&self.witness_hex, FACTORY_MAX_TRANSACTION_BYTES)?,
+            cooperative_base: self
+                .cooperative_base_hex
+                .as_deref()
+                .map(|base| decode_hex(base, 306))
+                .transpose()?,
             target_rights: self
                 .target_rights
                 .iter()
@@ -318,6 +326,21 @@ impl StoredFactoryRequest {
     }
     pub fn inspect(&self) -> Result<Value> {
         let value = self.decode_for_delivery_review()?;
+        let cooperative_base = value
+            .cooperative_base
+            .as_deref()
+            .map(|raw| -> Result<_> {
+                let header =
+                    morph_script_common::factory_multi_asset::FactoryMultiAssetStateHeader::parse(
+                        raw,
+                    )
+                    .map_err(MultiAssetError::from)?;
+                Ok(json!({
+                    "update_number":header.update_number().to_string(),
+                    "state_root":canonical_hex(header.state_root())
+                }))
+            })
+            .transpose()?;
         let missing = value
             .missing_delivery_receipts()?
             .into_iter()
@@ -333,6 +356,7 @@ impl StoredFactoryRequest {
             "raw_transaction_bytes":value.transaction.len(),
             "witness_bytes":value.witness.len(),
             "source":value.source.as_ref().map(custody_review).transpose()?,
+            "cooperative_base":cooperative_base,
             "target":value.target.as_ref().map(custody_review).transpose()?,
             "members":value.members()?.iter().map(FactoryMemberTerms::from_core).collect::<Vec<_>>(),
             "required_members":value.required_members()?.iter().map(FactoryMemberTerms::from_core).collect::<Vec<_>>(),

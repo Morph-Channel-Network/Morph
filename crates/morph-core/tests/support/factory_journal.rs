@@ -234,6 +234,7 @@ pub fn reduced_child_request() -> (
         })
         .collect::<Vec<_>>();
     let request = FactorySigningRequest {
+        cooperative_base: None,
         role: FactorySigningRole::Transition,
         source: Some(source),
         target: Some(target),

@@ -99,6 +99,8 @@ pub struct OperatorRequirements {
 #[serde(deny_unknown_fields)]
 pub struct FactoryLimits {
     pub participant_count: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_three_member_departure: bool,
     pub asset_scope: String,
     pub reduced_right_counts: Vec<u32>,
     pub max_active_factories: u32,

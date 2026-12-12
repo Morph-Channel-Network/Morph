@@ -338,6 +338,14 @@ impl<'a> FactoryReducedReleaseWitness<'a> {
     /// Fill only the current frame's authorization slots and verify before
     /// returning. The caller owns allocation; this codec requires no heap.
     pub fn write_signatures(&self, signatures: &[[u8; 64]], output: &mut [u8]) -> Result<()> {
+        self.write_signatures_with_digest(signatures, &self.signing_digest(), output)
+    }
+    pub fn write_signatures_with_digest(
+        &self,
+        signatures: &[[u8; 64]],
+        digest: &[u8; 32],
+        output: &mut [u8],
+    ) -> Result<()> {
         if signatures.len() != self.signature_count() || output.len() != self.raw.len() {
             return bad();
         }
@@ -346,7 +354,7 @@ impl<'a> FactoryReducedReleaseWitness<'a> {
             let offset = if i == 0 { 724 } else { 788 + (i - 1) * 64 };
             output[offset..offset + 64].copy_from_slice(signature);
         }
-        FactoryReducedReleaseWitness::parse(output)?.verify()
+        FactoryReducedReleaseWitness::parse(output)?.verify_digest(digest)
     }
     /// Produce a proposal through the sole current codec. Only Factory
     /// authorization bytes are zeroed; public child terms remain intact.
@@ -929,8 +937,11 @@ impl<'a> FactoryReducedReleaseWitness<'a> {
         }
     }
     pub fn verify(&self) -> Result<()> {
+        self.verify_digest(&self.signing_digest())
+    }
+
+    pub fn verify_digest(&self, digest: &[u8; 32]) -> Result<()> {
         self.validate_transition()?;
-        let digest = self.signing_digest();
         let count = if self.operation().is_full() {
             self.member_count()
         } else {
@@ -948,7 +959,7 @@ impl<'a> FactoryReducedReleaseWitness<'a> {
                     .map_err(|_| ScriptError::ParticipantWitnessEncoding)?;
             let signature = Signature::try_from(&self.raw[offset..offset + 64])
                 .map_err(|_| ScriptError::ParticipantWitnessEncoding)?;
-            key.verify_prehash(&digest, &signature)
+            key.verify_prehash(digest, &signature)
                 .map_err(|_| ScriptError::InvalidParticipantSignature)?;
         }
         Ok(())

@@ -9,9 +9,11 @@ use crate::factory_root_transaction::{FactoryReserveTerms, FactoryRootTerms};
 use crate::factory_session::{FactorySessionCommand, run as session};
 use crate::funding_wallets::{FundingInput, FundingWallet};
 use crate::multi_asset_packages::{StoredMultiAssetCellDep, canonical_hex};
+use anyhow::Context as _;
 use morph_core::{VALUE_LIMIT_POLICY_SCHEMA, ValueLimitPolicy};
 use serde_json::{Value, json};
 mod dispute;
+mod succession;
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
@@ -38,6 +40,10 @@ pub(crate) struct Options {
     pub alice_private_key: morph_key_input::SecretString,
     #[arg(long = "bob-private-key-file", env = "MORPH_BOB_PRIVATE_KEY_FILE", hide_env_values = true, value_name = "PATH", value_parser = morph_key_input::secp256k1_file)]
     pub bob_private_key: morph_key_input::SecretString,
+    /// Qualify three-to-two departure on the separate local admission profile.
+    #[arg(long = "succession-charlie-key-file", conflicts_with_all = ["dispute", "reorg"],
+        value_name = "PATH", value_parser = morph_key_input::secp256k1_file)]
+    pub succession_charlie_key: Option<morph_key_input::SecretString>,
 }
 
 fn path_field(value: &Value, name: &str) -> Result<PathBuf> {
@@ -70,14 +76,31 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
         parse_privkey(&options.alice_private_key).map_err(|_| anyhow!("invalid Alice key"))?;
     let bob = parse_privkey(&options.bob_private_key).map_err(|_| anyhow!("invalid Bob key"))?;
     let owner_lock = secp256k1_lock(&owner)?;
-    let members = [
+    let charlie = options
+        .succession_charlie_key
+        .as_ref()
+        .map(|key| parse_privkey(key).map_err(|_| anyhow!("invalid Charlie key")))
+        .transpose()?;
+    let mut members = vec![
         (&alice, &options.alice_private_key),
         (&bob, &options.bob_private_key),
     ];
-    ensure!(
-        secp256k1_lock(&alice)? != secp256k1_lock(&bob)?,
-        "Factory members must be distinct"
-    );
+    if let Some((key, private)) = charlie
+        .as_ref()
+        .zip(options.succession_charlie_key.as_ref())
+    {
+        crate::admission::require_succession_profile(rpc, &admission_config, &contracts_dir)?;
+        members.push((key, private));
+    }
+    let count = members.len();
+    let departure = count == 3;
+    let mut wallets = std::collections::BTreeSet::new();
+    for (member, _) in &members {
+        ensure!(
+            wallets.insert(secp256k1_lock(member)?.calc_script_hash()),
+            "Factory members must be distinct"
+        );
+    }
     let contracts =
         find_deployed_contracts(rpc, &contracts_dir, rpc.tip_header()?.number_value()?)?;
     let mut deps = contracts
@@ -92,7 +115,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
     let mut builder = TransactionBuilder::default()
         .cell_dep(secp)
         .input(CellInput::new(funding.out_point, 0));
-    for (key, _) in members {
+    for (key, _) in &members {
         builder = builder
             .output(
                 CellOutput::new_builder()
@@ -105,7 +128,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
     builder = builder
         .output(super::multi_asset::wallet_change(
             funding.capacity,
-            2 * wallet_capacity,
+            count as u64 * wallet_capacity,
             options.fee,
             &owner_lock,
         )?)
@@ -136,13 +159,21 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
                     tx_hash: funded.tx_hash.clone(),
                     index: index as u32,
                 }],
-                ckb_contribution: if options.dispute {
+                ckb_contribution: if departure {
+                    "33000000000"
+                } else if options.dispute {
                     "49500000000"
                 } else {
                     "45000000000"
                 }
                 .to_string(),
-                fee_contribution: (options.fee / 2).to_string(),
+                fee_contribution: (options.fee / count as u64
+                    + if index == 0 {
+                        options.fee % count as u64
+                    } else {
+                        0
+                    })
+                .to_string(),
                 tokens: vec![],
             })
         })
@@ -155,7 +186,9 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
             subchannel: canonical_hex(&[0; 32]),
             kind: morph_core::FactoryRightKind::ReserveClaim,
             asset_type: None,
-            quantity: if options.dispute {
+            quantity: if departure {
+                "8000000000"
+            } else if options.dispute {
                 "11000000000"
             } else {
                 "13000000000"
@@ -166,7 +199,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
     // Precommit separate value rights so the native matrix can actually
     // publish the admitted one/four/ten-right ReducedRights shapes. Keep
     // the two primary ReserveClaims first for the later physical exits.
-    for index in 0..10u8 {
+    for index in 0..if departure { 0 } else { 10u8 } {
         rights.push(FactoryRightTerms {
             participant: participant_terms[1].participant.clone(),
             subchannel: canonical_hex(&[64 + index; 32]),
@@ -175,7 +208,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
             quantity: "100".to_string(),
         });
     }
-    let delay = options.dispute.then_some(12u64);
+    let delay = (options.dispute || departure).then_some(12u64);
     let challenge = if let Some(blocks) = delay {
         let since = morph_script_common::relative_block_since(blocks)
             .map_err(morph_core::MultiAssetError::from)?;
@@ -190,13 +223,17 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
         rights,
         reserves: vec![FactoryReserveTerms {
             type_hash: None,
-            reserve: if options.dispute {
+            reserve: if departure {
+                "25000000000"
+            } else if options.dispute {
                 "27000000000"
             } else {
                 "30000000000"
             }
             .to_owned(),
-            business_ckb: if options.dispute {
+            business_ckb: if departure {
+                "24000000000"
+            } else if options.dispute {
                 "22000000000"
             } else {
                 "10000000000"
@@ -270,7 +307,7 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
         )?;
         // A wrong local key cannot reserve a number or mutate the journal.
         let before = fs::read(&path)?;
-        let wrong = members[1 - index].1.clone();
+        let wrong = members[(index + 1) % count].1.clone();
         ensure!(
             session(
                 &path,
@@ -319,14 +356,18 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
         !partial_directory.exists(),
         "partial Factory authorization poisoned immutable export path"
     );
-    for index in 0..2 {
-        session(
-            &sessions[index],
-            FactorySessionCommand::AddSignature {
-                request_id: request_id.clone(),
-                signature: receipts[1 - index].clone(),
-            },
-        )?;
+    for (index, path) in sessions.iter().enumerate() {
+        for (peer, receipt) in receipts.iter().enumerate() {
+            if peer != index {
+                session(
+                    path,
+                    FactorySessionCommand::AddSignature {
+                        request_id: request_id.clone(),
+                        signature: receipt.clone(),
+                    },
+                )?;
+            }
+        }
     }
     let export = session(
         &sessions[0],
@@ -418,6 +459,22 @@ pub(crate) fn run(rpc: &CkbRpcClient, options: Options) -> Result<Value> {
                 min_confirmations: 1,
             },
         )?;
+    }
+    if departure {
+        let accepted = succession::run(
+            rpc,
+            succession::Context {
+                options: &options,
+                admission: &admission_config,
+                sessions: &sessions,
+                dependencies: &terms.cell_deps,
+                delay: delay.context("missing successor challenge delay")?,
+            },
+        )?;
+        return Ok(
+            json!({"schema":"morph.factory_succession_acceptance.v1","root":submitted,
+            "activation":activated,"succession":accepted}),
+        );
     }
 
     let transition_context = super::factory_transitions_acceptance::Context {

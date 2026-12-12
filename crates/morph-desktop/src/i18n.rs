@@ -625,6 +625,12 @@ pub enum Text {
     SaveOriginal,
     MainDocument,
     SignedBaseRecovery,
+    FactoryAllocation,
+    FactoryCooperativeAllocation,
+    FactorySuccessorID,
+    FactoryRecoverySignatures,
+    FactoryRetirementSignatures,
+    FactoryVerifiedSignatures,
     DetachedSignatureReceipt,
     EvidenceFunding,
     Watchtower,
@@ -1892,12 +1898,12 @@ impl Text {
             Self::OpenFile => ("Open file", "选择文件"),
             Self::OpenJSON => ("Open JSON", "选择 JSON 文件"),
             Self::CurrentRecoveryFundingProposalSpliceOr => (
-                "Current recovery, funding, proposal, splice or Factory document. Private evidence stays in memory until explicitly saved.",
-                "支持当前恢复、资金、提案、splice 与 工厂 文档。私密证据只在内存中保留，除非显式保存。",
+                "Review channel recovery and proposals, funding or splice packages, Factory allocations and departures.",
+                "审阅通道恢复包和提案、资金或 splice 包，以及工厂分配和退会文档。",
             ),
             Self::RequiredForProposalAndSpliceReview => (
-                "Required for proposal and splice review. Leave empty for standalone packages.",
-                "提案与 splice 审阅需要此项；独立包可留空。",
+                "Use the signed recovery for a channel proposal or splice. Use the Factory preparation context for a Factory allocation.",
+                "通道提案和 splice 使用已签恢复包。工厂分配使用工厂准备上下文。",
             ),
             Self::ChecksAReceiptAgainstTheExplicit => (
                 "Checks a receipt against the explicit proposal or Factory request. Leave empty to review content only.",
@@ -1932,7 +1938,17 @@ impl Text {
             Self::CopyRedactedView => ("Copy redacted view", "复制脱敏视图"),
             Self::SaveOriginal => ("Save original", "保存原件"),
             Self::MainDocument => ("Main document", "主文档"),
-            Self::SignedBaseRecovery => ("Signed base recovery", "已签基础恢复包"),
+            Self::SignedBaseRecovery => {
+                ("Base recovery or Factory context", "基础恢复包或工厂上下文")
+            }
+            Self::FactoryAllocation => ("Factory allocation", "工厂权益分配"),
+            Self::FactoryCooperativeAllocation => {
+                ("Allocation for cooperative spend", "协作支出使用的分配")
+            }
+            Self::FactoryVerifiedSignatures => ("Verified signatures", "已验证签名"),
+            Self::FactorySuccessorID => ("Successor Factory ID", "后继工厂标识"),
+            Self::FactoryRecoverySignatures => ("Successor recovery signatures", "后继恢复签名"),
+            Self::FactoryRetirementSignatures => ("Retirement signatures", "原工厂退会签名"),
             Self::DetachedSignatureReceipt => ("Detached signature receipt", "独立签名回执"),
             Self::EvidenceFunding => ("Evidence & funding", "证据与资金"),
             Self::Watchtower => ("Watchtower", "观察服务"),
@@ -2670,6 +2686,12 @@ impl Text {
         Self::SaveOriginal,
         Self::MainDocument,
         Self::SignedBaseRecovery,
+        Self::FactoryAllocation,
+        Self::FactoryCooperativeAllocation,
+        Self::FactorySuccessorID,
+        Self::FactoryRecoverySignatures,
+        Self::FactoryRetirementSignatures,
+        Self::FactoryVerifiedSignatures,
         Self::DetachedSignatureReceipt,
         Self::EvidenceFunding,
         Self::Watchtower,

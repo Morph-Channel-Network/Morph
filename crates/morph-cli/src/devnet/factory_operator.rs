@@ -18,6 +18,7 @@ use morph_core::{
 use morph_script_common::factory_multi_asset as wire;
 use serde_json::{Value, json};
 pub(super) mod dispute;
+pub(crate) mod succession;
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct PrepareOptions {
@@ -100,6 +101,11 @@ pub(crate) struct ActivateOptions {
 
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum FactoryCommand {
+    /// Wallet funding, submission and activation for exact voluntary departure.
+    Succession {
+        #[command(subcommand)]
+        command: succession::SuccessionCommand,
+    },
     /// Publish or select a fee-independent Factory allocation.
     Dispute {
         #[command(subcommand)]
@@ -125,6 +131,7 @@ pub(crate) enum FactoryCommand {
 
 pub(crate) fn run(rpc: &CkbRpcClient, command: FactoryCommand) -> Result<Value> {
     match command {
+        FactoryCommand::Succession { command } => succession::run(rpc, command),
         FactoryCommand::Dispute { command } => dispute::run(rpc, command),
         FactoryCommand::AdmissionConfig(options) => crate::admission::create_config(rpc, options),
         FactoryCommand::Prepare(options) => crate::factory_transaction::prepare(rpc, options),
