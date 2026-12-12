@@ -464,6 +464,10 @@ impl Tracker {
     /// Persist ambiguity before sending. A lost acknowledgment never clears this
     /// record or authorizes a changed body. Caller still owns full VM preflight.
     pub fn broadcast(&mut self) -> Result<Report> {
+        self.broadcast_with_clock(now)
+    }
+
+    fn broadcast_with_clock(&mut self, clock: impl FnOnce() -> Result<u64>) -> Result<Report> {
         ensure!(
             self.can_broadcast,
             "operation needs fresh live-input reconciliation before broadcast"
@@ -474,7 +478,7 @@ impl Tracker {
             .record
             .clone()
             .ok_or_else(|| anyhow!("operation not registered"))?;
-        let time = now()?;
+        let time = clock()?;
         ensure!(
             record.broadcasts < MAX_BROADCASTS
                 && (record.broadcasts == 0
