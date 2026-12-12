@@ -17,15 +17,15 @@
       "name": "morph-state-type",
       "file": "morph-state-type",
       "deployment_scope": "controlled_devnet",
-      "size_bytes": 200688,
-      "ckb_data_hash": "0x6423c629af1e46f4f503d377b1d2d80b75d066f2de525ab8cd7f0408c540b17b"
+      "size_bytes": 200640,
+      "ckb_data_hash": "0x64fda5f3cce3872c915a71c6eeef7ec7363a5d8f4072760e28c3e996a78148ee"
     },
     {
       "name": "morph-factory-type",
       "file": "morph-factory-type",
       "deployment_scope": "controlled_devnet",
-      "size_bytes": 278656,
-      "ckb_data_hash": "0x374b60c6b09b3ffd6ee6493910d042e5d7ca8d328443ff5a4d46d759c84fe1cb"
+      "size_bytes": 278608,
+      "ckb_data_hash": "0x5f974de33fb6872537c63c3e8c25231ec57a40b852cf77ca422f920a6e82af78"
     },
     {
       "name": "morph-factory-vault-lock",
