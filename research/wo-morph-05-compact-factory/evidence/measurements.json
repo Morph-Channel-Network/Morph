@@ -1,0 +1,117 @@
+{
+  "source_revision": "312439a90d0f6f3460d304d5b6d835d03a082ce5",
+  "participants": 2,
+  "assets": "native CKB only",
+  "state": {
+    "baseline_data_bytes": 911,
+    "candidate_data_bytes": 628,
+    "data_bytes_delta": -283,
+    "baseline_minimum_occupied_capacity_ckb": 1049,
+    "candidate_minimum_occupied_capacity_ckb": 766,
+    "occupied_capacity_delta_ckb": -283,
+    "baseline_funded_carrier_ckb": 1200,
+    "candidate_funded_carrier_ckb": 766,
+    "funded_carrier_delta_ckb": -434,
+    "vault_occupied_capacity_ckb": 73,
+    "vault_backing_and_usable_allocation_ckb": 400,
+    "baseline_state_plus_vault_capital_ckb": 1600,
+    "candidate_state_plus_vault_capital_ckb": 1166,
+    "capital_delta_ckb": -434,
+    "candidate_full_carrier_recovery_ckb": 766
+  },
+  "fee_model": "measured fixture fees equal packed transaction bytes plus 1000 shannons; 200 CKB Fee Lock cells are generous fixture funding",
+  "cycle_note": "CKB-VM cycles vary with synthetic signature bytes; compare exact recorded run values, not as a stable protocol constant",
+  "transitions": [
+    {
+      "name": "contract_deployment",
+      "baseline": {
+        "fee_shannons": 249505,
+        "cycles": 1646498,
+        "bytes": 248505
+      },
+      "candidate": {
+        "fee_shannons": 245945,
+        "cycles": 1632507,
+        "bytes": 244945
+      }
+    },
+    {
+      "name": "root_funding",
+      "baseline": {
+        "fee_shannons": 2638,
+        "cycles": 7152759,
+        "bytes": 1638
+      },
+      "candidate": {
+        "fee_shannons": 2355,
+        "cycles": 7267986,
+        "bytes": 1355
+      }
+    },
+    {
+      "name": "vault_activation",
+      "baseline": {
+        "fee_shannons": 2659,
+        "cycles": 16533357,
+        "bytes": 1659
+      },
+      "candidate": {
+        "fee_shannons": 2376,
+        "cycles": 16711996,
+        "bytes": 1376
+      }
+    },
+    {
+      "name": "older_certificate_publication",
+      "baseline": {
+        "fee_shannons": 2622,
+        "cycles": 11916927,
+        "bytes": 1622
+      },
+      "candidate": {
+        "fee_shannons": 2339,
+        "cycles": 12015393,
+        "bytes": 1339
+      }
+    },
+    {
+      "name": "state_3_correction",
+      "baseline": {
+        "fee_shannons": 2622,
+        "cycles": 11977106,
+        "bytes": 1622
+      },
+      "candidate": {
+        "fee_shannons": 2339,
+        "cycles": 11989155,
+        "bytes": 1339
+      }
+    },
+    {
+      "name": "initial_recovery",
+      "baseline": {
+        "fee_shannons": 1949,
+        "cycles": 7201919,
+        "bytes": 949
+      },
+      "candidate": {
+        "fee_shannons": 1949,
+        "cycles": 7280107,
+        "bytes": 949
+      }
+    },
+    {
+      "name": "mature_atomic_settlement",
+      "baseline": {
+        "fee_shannons": 1949,
+        "cycles": 7244601,
+        "bytes": 949
+      },
+      "candidate": {
+        "fee_shannons": 1949,
+        "cycles": 7278216,
+        "bytes": 949
+      }
+    }
+  ]
+}

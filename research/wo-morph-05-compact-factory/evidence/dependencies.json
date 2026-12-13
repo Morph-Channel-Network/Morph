@@ -1,0 +1,22 @@
+{
+  "morph_revision": "312439a90d0f6f3460d304d5b6d835d03a082ce5",
+  "morph_workspace_lock": {
+    "path": "Cargo.lock",
+    "sha256": "72c883377f2257d14b141942495776c3fc7293df744e1207aa5b091510a2201c",
+    "tracked_vendor_tree": true,
+    "cargo_mode": "locked; registry checksums verified, missing sources may be fetched"
+  },
+  "node_harness_lock": {
+    "path": "research/wo-morph-05-compact-factory/node-harness/Cargo.lock",
+    "sha256": "f9821bd1e2fe488160094555d8a7b60633f0611ae9b3724f7e11e92faf32c8d1"
+  },
+  "node_harness_manifest": {
+    "path": "research/wo-morph-05-compact-factory/node-harness/Cargo.toml",
+    "sha256": "e4a3ce68acf4c3af95a584cc5d74db66a76961968f8581fc6a9d886a0d33c1ac"
+  },
+  "toolchain_file": {
+    "path": "rust-toolchain.toml",
+    "sha256": "e3a213e0d222e94d213cafbc20932eb3f76c643b4dd63756acf95192df2aa310",
+    "rust": "1.95.0"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "morph-research-atomic-fee-lock": {
+    "bytes": 93200,
+    "ckb_data_hash": "0x88d92161c1aaf5ca792b0939914acaf5e96f9eb13556565b3edef5d094c6a8f5",
+    "sha256": "00b8ca02a740183bd575f67e88944d658ed597d196fea4b2c113a8a9999e9b13"
+  },
+  "morph-research-atomic-state": {
+    "bytes": 128248,
+    "ckb_data_hash": "0x7147e417d5ce64a1e918440c8c502e2ed78c3773ae7a1f0af85df96572f6d071",
+    "sha256": "8577f146747a73c205936e1d6dc3ae5226a25860646a903eebcea49dcbb6dba3"
+  },
+  "morph-research-atomic-vault": {
+    "bytes": 13208,
+    "ckb_data_hash": "0x03dfa7f18e66b386d5a79394e6bfaade5f03185caa75c31035371886a2c71ff9",
+    "sha256": "693bf12eaa110847d375a696d7eaab14cfee536a39977b784914a8dd018a4588"
+  }
+}

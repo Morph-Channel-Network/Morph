@@ -1,0 +1,6 @@
+[package]
+name = "morph-research-atomic-vault"
+version = "0.0.0"
+edition.workspace = true
+[dependencies]
+ckb-std.workspace = true
