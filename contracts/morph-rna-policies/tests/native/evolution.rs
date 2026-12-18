@@ -276,3 +276,61 @@ fn refund_and_sale_without_application_events_keep_the_original_checkpoint() {
     assert_eq!(final_tx.outputs().get(3).unwrap().lock(), sale.wallets[1]);
     assert_eq!(refund.outputs().get(3).unwrap().lock(), sale.wallets[0]);
 }
+
+#[test]
+#[ignore = "requires scripts/test-rna.sh --factory"]
+fn from_factory_to_four_active_lots_at_the_journal_limit() {
+    let raw = fs::read(std::env::var_os("MORPH_TEST_RNA_RELEASE").unwrap()).unwrap();
+    let release = ckb_testtool::ckb_types::packed::Transaction::from_slice(&raw)
+        .unwrap()
+        .into_view();
+    let mut sale = Sale::meter(4, Some(release), true);
+    let mut meters = [Meter::NEW; 4];
+    meters[0] = Meter::NEW.apply(&[1, 120, 0]).unwrap();
+    let mut path = Journal::default();
+    for (i, m) in meters.iter_mut().enumerate() {
+        change(&mut path, i, m, &[1, 5 + i as u8, 0]);
+    }
+    path.move_to(1).unwrap();
+    let stale = sale.candidate(&path, PUBLISH, 0);
+    sale.accept(&stale);
+    // Move all four to the buyer and exercise the remaining history
+    // budget without changing the final price.
+    for _ in 0..11 {
+        path.move_to(15).unwrap();
+        path.move_to(1).unwrap();
+    }
+    path.move_to(15).unwrap();
+    for (i, m) in meters.iter_mut().enumerate() {
+        change(&mut path, i, m, &[2]);
+    }
+    assert_eq!(path.turns().len(), 32);
+    assert!(path.move_to(0).is_err());
+    let head = path.head(&sale.terms).unwrap();
+    assert_eq!(head.allocation.balances, [1000 * CKB, 100 * CKB]);
+    let coop = sale.candidate(&path, CLOSE, 0);
+    sale.lab.ctx.verify_tx(&coop, LIMIT).unwrap();
+    let publish = sale.candidate(&path, PUBLISH, 0);
+    sale.accept(&publish);
+    let exit = sale.candidate(&path, FINAL, relative_block_since(24).unwrap());
+    let cycles = sale
+        .lab
+        .ctx
+        .verify_tx(&exit, LIMIT)
+        .expect("four active lots");
+    println!("Factory-funded growth finalization used {cycles} cycles");
+    assert_eq!(exit.outputs().as_slice(), coop.outputs().as_slice());
+    assert_eq!(
+        exit.outputs_data().as_slice(),
+        coop.outputs_data().as_slice()
+    );
+    for (i, meter) in meters.iter().enumerate() {
+        let j = 3 + 2 * i;
+        let data = exit.outputs_data().get(j).unwrap().raw_data();
+        let head = Checkpoint::parse(&data).unwrap();
+        assert_eq!(head.state_root, state_root(&meter.encode()));
+        assert_eq!(head.revision, if i == 0 { 3 } else { 2 });
+        assert_eq!(exit.outputs().get(j).unwrap().lock(), sale.wallets[1]);
+        assert_eq!(exit.outputs().get(j - 1).unwrap().lock(), sale.wallets[1]);
+    }
+}
