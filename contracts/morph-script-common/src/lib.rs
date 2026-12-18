@@ -1240,6 +1240,12 @@ fn factory_key_in_sibling_subtree(
     factory_key_bit(candidate, depth) == sibling_bit
 }
 
+// Experimental host-side pair review. Current deployed scripts keep their existing profile.
+#[cfg(not(target_arch = "riscv64"))]
+pub mod spore_custody;
+#[cfg(not(target_arch = "riscv64"))]
+pub mod spore_rna;
+
 #[cfg(test)]
 mod tests {
     extern crate alloc;
