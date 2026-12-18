@@ -56,7 +56,7 @@ is no old SDK operation-name dispatcher or historical snapshot loader.
 
 ## Bilateral CKB receipts
 
-Use `credit::ckb_allocation` to inspect the two participant lock hashes, reserves and business balances in a fully signed active single-CKB-Vault package. Use `credit::verify_ckb_credit` with the prior package, its successor, the intended recipient's script hash and exact positive shannons. It accepts one ordinary balance transfer between adjacent states of the same funding. Both packages go through the canonical Core recovery reader. The participant lock order can differ from signer key order.
+Use `credit::ckb_allocation` to inspect the two participant lock hashes, reserves and business balances in a fully signed single-CKB-Vault exit (Settling phase). Use `credit::verify_ckb_credit` with the prior package, its successor, the intended recipient's script hash and exact positive shannons. It accepts one ordinary balance transfer between adjacent states of the same funding. Both packages go through the canonical Core recovery reader. The participant lock order can differ from signer key order.
 
 ```sh
 cargo run --locked -p morph-sdk --example ckb_credit -- current.json

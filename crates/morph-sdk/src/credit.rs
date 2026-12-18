@@ -21,13 +21,13 @@ fn decode(package: &StoredMultiAssetPackage) -> Result<MultiAssetRecoveryPackage
     // the complete state, witness, scripts, manifest and conservation.
     let p = package.recovery()?;
     ensure!(
-        p.state.header.phase == Phase::Active
+        p.state.header.phase == Phase::Settling
             && p.outpoints.len() == 1
             && p.state.vault_count == 1
             && p.settlement.capability == MultiAssetSettlementCapability::Ordinary
             && p.settlement.payouts.len() == 1
             && p.settlement.payouts[0].asset == VaultAsset::Ckb,
-        "expected a bound, active, ordinary single CKB Vault"
+        "expected a bound, ordinary single CKB Vault exit"
     );
     Ok(p)
 }
