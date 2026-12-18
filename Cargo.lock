@@ -5318,6 +5318,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "morph-rna-state-type"
+version = "0.1.0"
+dependencies = [
+ "ckb-std",
+ "morph-script-common",
+]
+
+[[package]]
 name = "morph-runtime-store"
 version = "4.1.0"
 dependencies = [
@@ -5381,6 +5389,30 @@ dependencies = [
 
 [[package]]
 name = "morph-sponsor-lock"
+version = "0.1.0"
+dependencies = [
+ "ckb-std",
+ "morph-script-common",
+]
+
+[[package]]
+name = "morph-spore-rna-mutant"
+version = "0.1.0"
+dependencies = [
+ "ckb-std",
+ "morph-script-common",
+]
+
+[[package]]
+name = "morph-spore-state-lock"
+version = "0.1.0"
+dependencies = [
+ "ckb-std",
+ "morph-script-common",
+]
+
+[[package]]
+name = "morph-spore-vault-lock"
 version = "0.1.0"
 dependencies = [
  "ckb-std",

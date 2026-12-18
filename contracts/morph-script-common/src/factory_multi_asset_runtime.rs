@@ -805,7 +805,7 @@ fn authenticate_reduced_source(
     }
     authorize_source(
         &FactoryTypeProfile::parse(&ty.args().raw_data())?,
-        &proof.before(),
+        proof.before(),
         cooperative,
     )?;
     if blake2b256(&[ty.as_slice()]).as_slice() != type_hash

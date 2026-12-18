@@ -25,6 +25,10 @@ members = [
   "contracts/morph-batch-lock",
   "contracts/morph-sponsor-lock",
   "contracts/morph-devnet-xudt",
+  "contracts/morph-spore-rna-mutant",
+  "contracts/morph-rna-state-type",
+  "contracts/morph-spore-state-lock",
+  "contracts/morph-spore-vault-lock",
 ]
 exclude = ["vendor/*"]
 

@@ -1240,11 +1240,17 @@ fn factory_key_in_sibling_subtree(
     factory_key_bit(candidate, depth) == sibling_bit
 }
 
-// Experimental host-side pair review. Current deployed scripts keep their existing profile.
-#[cfg(not(target_arch = "riscv64"))]
+// Independent experimental asset profile. Ordinary State and Vault do not dispatch here.
+#[cfg(any(not(target_arch = "riscv64"), feature = "spore"))]
+pub mod spore_channel;
+#[cfg(all(target_arch = "riscv64", feature = "spore"))]
+pub mod spore_channel_runtime;
+#[cfg(any(not(target_arch = "riscv64"), feature = "spore"))]
 pub mod spore_custody;
-#[cfg(not(target_arch = "riscv64"))]
+#[cfg(any(not(target_arch = "riscv64"), feature = "spore"))]
 pub mod spore_rna;
+#[cfg(all(target_arch = "riscv64", feature = "spore"))]
+pub mod spore_rna_runtime;
 
 #[cfg(test)]
 mod tests {

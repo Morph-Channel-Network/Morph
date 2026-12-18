@@ -10,6 +10,9 @@ description.workspace = true
 readme.workspace = true
 publish = false
 
+[features]
+spore = []
+
 [dependencies]
 ckb-hash.workspace = true
 k256.workspace = true
