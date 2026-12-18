@@ -1,4 +1,5 @@
 //! Public Rust clients reuse the sole protocol implementation. No signer journal is owned here.
+pub mod credit;
 pub mod hub;
 pub mod inspection;
 pub use hub::{HubClient, HubClientError};

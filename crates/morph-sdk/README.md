@@ -53,3 +53,14 @@ samples under `fixtures/protocol`; the independent current authorization vector
 lives at `fixtures/gateway/authorization.json`. Transport ambiguity, redirects,
 precision and actual Hub/Gateway service paths have native Rust coverage. There
 is no old SDK operation-name dispatcher or historical snapshot loader.
+
+## Bilateral CKB receipts
+
+Use `credit::ckb_allocation` to inspect the two participant lock hashes, reserves and business balances in a fully signed active single-CKB-Vault package. Use `credit::verify_ckb_credit` with the prior package, its successor, the intended recipient's script hash and exact positive shannons. It accepts one ordinary balance transfer between adjacent states of the same funding. Both packages go through the canonical Core recovery reader. The participant lock order can differ from signer key order.
+
+```sh
+cargo run --locked -p morph-sdk --example ckb_credit -- current.json
+cargo run --locked -p morph-sdk --example ckb_credit -- previous.json current.json "$RECIPIENT_LOCK_HASH" 100000000
+```
+
+Pin the starting package, channel, network, lock identities and signer keys independently. Reserve the transition for one invoice before signing, deduplicate the resulting package ID and check live funding and dispute status separately. An offline allocation review cannot identify an invoice, prove freshness or certify a chain payout.
