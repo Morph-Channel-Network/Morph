@@ -334,3 +334,56 @@ fn from_factory_to_four_active_lots_at_the_journal_limit() {
         assert_eq!(exit.outputs().get(j - 1).unwrap().lock(), sale.wallets[1]);
     }
 }
+
+#[test]
+#[ignore = "requires the growth binaries"]
+fn blueprint_optimality_is_required_even_when_both_parties_sign() {
+    use morph_rna_policies::LayoutPolicy;
+    let mut sale = Sale::fund_pair(1, None, true, layout::published(true));
+    let (solution, proof) = LayoutPolicy::solve(layout::MATRIX).unwrap();
+    let journal = |after: &[u8], action: &[u8]| {
+        let mut log = Journal::default();
+        log.advance(
+            0,
+            Event {
+                before: layout::MATRIX,
+                after,
+                action,
+                evidence: &[],
+            },
+        )
+        .unwrap();
+        log.move_to(1).unwrap();
+        log
+    };
+    // A real permutation with the correct sum, but an inferior assignment.
+    let mut inferior = solution.clone();
+    inferior[34..].copy_from_slice(&[6, 0, 0, 1, 2]);
+    for bad in [
+        journal(&inferior, &proof),
+        journal(&solution, &[2, 0, 0, 0, 0, 0, 0]),
+    ] {
+        for op in [PUBLISH, CLOSE] {
+            let tx = sale.candidate(&bad, op, 0);
+            sale.reject(&tx);
+        }
+    }
+    let log = journal(&solution, &proof);
+    let coop = sale.candidate(&log, CLOSE, 0);
+    let cycles = sale.lab.ctx.verify_tx(&coop, LIMIT).unwrap();
+    println!("Layout cooperative exit used {cycles} cycles");
+    let publication = sale.candidate(&log, PUBLISH, 0);
+    sale.accept(&publication);
+    let exit = sale.candidate(&log, FINAL, relative_block_since(24).unwrap());
+    let cycles = sale.lab.ctx.verify_tx(&exit, LIMIT).unwrap();
+    println!("Layout finalization used {cycles} cycles");
+    assert_eq!(exit.outputs().as_slice(), coop.outputs().as_slice());
+    assert_eq!(
+        exit.outputs_data().as_slice(),
+        coop.outputs_data().as_slice()
+    );
+    let delivered = Checkpoint::parse(&exit.outputs_data().get(3).unwrap().raw_data()).unwrap();
+    assert_eq!(delivered.revision, 2);
+    assert_eq!(delivered.state_root, state_root(&solution));
+    assert_eq!(exit.outputs().get(3).unwrap().lock(), sale.wallets[1]);
+}

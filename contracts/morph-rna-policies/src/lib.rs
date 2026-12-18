@@ -1,6 +1,8 @@
 #![no_std]
 #![forbid(unsafe_code)]
-//! Two applications built independently from the RNA core and native rule.
+//! Example applications built independently from the RNA core and native rule.
+mod layout;
+pub use layout::LayoutPolicy;
 use morph_script_common::{
     read_u16, read_u32, read_u64,
     rna::{Checkpoint, Event, Hash, Policy, Result, RnaArgs, RnaError, state_root},

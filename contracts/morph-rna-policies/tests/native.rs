@@ -467,5 +467,8 @@ fn an_issuer_receipt_and_a_valid_meter_reading_are_both_required() {
     lab.commit(&signed, next);
 }
 
+#[path = "native/layout.rs"]
+mod layout;
+
 #[path = "native/market.rs"]
 mod market;
