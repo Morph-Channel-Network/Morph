@@ -1,5 +1,7 @@
 # Spore v3 and RNA pair review
 
+See [independent RNA policies](rna-core.md) for the separate `MORPHRN2` experiment.
+
 The host modules `morph_script_common::spore_rna` and `spore_custody` provide an experimental offline review of two cells. An unclustered Spore carries an immutable policy commitment. An optional second 32-byte commitment binds the application’s portable birth descriptor. The RNA Type arguments bind the original Spore Type script hash and the policy. Keep the exact descriptor preimage with both participants.
 
 Use `SporePairTag::encode` and `parse` for native Molecule data and

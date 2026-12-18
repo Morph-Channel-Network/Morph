@@ -1,0 +1,17 @@
+[package]
+name = "morph-rna-policies"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+morph-script-common = { path = "../morph-script-common", features = ["rna"] }
+
+[target.'cfg(target_arch = "riscv64")'.dependencies]
+ckb-std.workspace = true
+
+[dev-dependencies]
+ckb-testtool.workspace = true
+k256.workspace = true

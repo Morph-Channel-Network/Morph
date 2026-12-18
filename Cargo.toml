@@ -27,6 +27,8 @@ members = [
   "contracts/morph-devnet-xudt",
   "contracts/morph-spore-rna-mutant",
   "contracts/morph-rna-state-type",
+  "contracts/morph-rna-core",
+  "contracts/morph-rna-policies",
   "contracts/morph-spore-state-lock",
   "contracts/morph-spore-vault-lock",
 ]

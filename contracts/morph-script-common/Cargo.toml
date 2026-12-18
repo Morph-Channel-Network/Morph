@@ -12,6 +12,7 @@ publish = false
 
 [features]
 spore = []
+rna = ["spore"]
 
 [dependencies]
 ckb-hash.workspace = true

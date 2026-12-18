@@ -25,7 +25,7 @@ fn sys(_: SysError) -> RnaError {
     RnaError::Shape
 }
 
-fn fixed_data<const N: usize>(index: usize, source: Source) -> Result<[u8; N]> {
+pub(crate) fn fixed_data<const N: usize>(index: usize, source: Source) -> Result<[u8; N]> {
     let mut data = [0; N];
     if ckb_std::syscalls::load_cell_data(&mut data, 0, index, source).map_err(sys)? != N {
         return Err(RnaError::Encoding);
@@ -58,11 +58,11 @@ pub(crate) fn find_type(source: Source, hash: &[u8; 32]) -> Result<Option<usize>
     })
 }
 
-fn required_type(source: Source, hash: &[u8; 32]) -> Result<usize> {
+pub(crate) fn required_type(source: Source, hash: &[u8; 32]) -> Result<usize> {
     find_type(source, hash)?.ok_or(RnaError::Pair)
 }
 
-fn script_for(code: &[u8; 32], mode: u8, args: &[u8]) -> Script {
+pub(crate) fn script_for(code: &[u8; 32], mode: u8, args: &[u8]) -> Script {
     Script::new_builder()
         .code_hash(code.pack())
         .hash_type(mode)
@@ -70,7 +70,7 @@ fn script_for(code: &[u8; 32], mode: u8, args: &[u8]) -> Script {
         .build()
 }
 
-fn script_matches(script: &Script, code: &[u8; 32], mode: u8) -> bool {
+pub(crate) fn script_matches(script: &Script, code: &[u8; 32], mode: u8) -> bool {
     script.code_hash().as_slice() == code && script.hash_type().as_slice() == [mode]
 }
 
@@ -85,7 +85,7 @@ fn immutable_dep(index: usize) -> Result<()> {
     Ok(())
 }
 
-fn immutable_elf_dependency(elf: &[u8; 32]) -> Result<usize> {
+pub(crate) fn immutable_elf_dependency(elf: &[u8; 32]) -> Result<usize> {
     let index = unique(Source::CellDep, |i, _| {
         Ok(load_cell_data_hash(i, Source::CellDep)? == *elf)
     })?
@@ -94,7 +94,7 @@ fn immutable_elf_dependency(elf: &[u8; 32]) -> Result<usize> {
     Ok(index)
 }
 
-fn typed_deployment(ty: &[u8; 32], elf: &[u8; 32]) -> Result<usize> {
+pub(crate) fn typed_deployment(ty: &[u8; 32], elf: &[u8; 32]) -> Result<usize> {
     let index = unique(Source::CellDep, |i, _| {
         Ok(load_cell_type_hash(i, Source::CellDep)? == Some(*ty))
     })?

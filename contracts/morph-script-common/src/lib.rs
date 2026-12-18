@@ -1517,3 +1517,6 @@ mod tests {
         assert!(ConditionalBatchDescriptor::parse(&retired).is_err());
     }
 }
+
+#[cfg(feature = "rna")]
+pub mod rna;
