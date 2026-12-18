@@ -237,3 +237,6 @@ pub fn mutant(core_hex: &str) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(feature = "rna-growth")]
+pub mod channel;

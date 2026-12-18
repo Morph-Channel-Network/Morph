@@ -42,7 +42,10 @@ impl Sale {
     }
 
     fn fund(count: usize, release: Option<TransactionView>) -> Self {
-        let mut lab = Lab::new::<MeterPolicy>(METER, Verification::Deterministic);
+        Self::meter(count, release, false)
+    }
+    fn meter(count: usize, release: Option<TransactionView>, growth: bool) -> Self {
+        let mut lab = Lab::using::<MeterPolicy>(METER, Verification::Deterministic, growth);
         // Make the sale carry actual application history through custody.
         let event = Event {
             before: &Meter::NEW.encode(),
@@ -53,6 +56,15 @@ impl Sale {
         let head = lab.head.successor(&lab.args, event).unwrap();
         let tx = lab.update(head, event);
         lab.commit(&tx, head);
+        Self::fund_pair(count, release, growth, lab)
+    }
+    fn fund_pair(
+        count: usize,
+        release: Option<TransactionView>,
+        growth: bool,
+        mut lab: Lab,
+    ) -> Self {
+        let binary = |name| artifact(name, growth);
         let alice = lab.ctx.get_cell(&lab.spore).unwrap().0.lock();
         let mut wallets = [alice, lab.bob.clone()];
         let mut buyer_funds = (600 + 1000 * count as u64) * CKB;
@@ -101,10 +113,11 @@ impl Sale {
             )
         });
         let anchor = hash(&[a.as_slice(), &0u64.to_le_bytes()]);
-        let ty_script = script(program, DATA, &anchor);
+        let mode = if growth { ScriptHashType::Data2 } else { DATA };
+        let ty_script = script(program, mode, &anchor);
         let ty = ty_script.calc_script_hash().unpack();
-        let lock = script(program, DATA, &lock_args(STATE, &ty));
-        let vault = script(program, DATA, &lock_args(VAULT, &ty));
+        let lock = script(program, mode, &lock_args(STATE, &ty));
+        let vault = script(program, mode, &lock_args(VAULT, &ty));
         let mut pairs = vec![[lab.spore.clone(), lab.rna.clone()]];
         for _ in 1..count {
             let mint_input = input(
@@ -165,10 +178,17 @@ impl Sale {
             }
         }
         let initial = terms.initial().unwrap();
-        let tx = tx
-            .output_data(terms.data(false, initial).unwrap().pack())
-            .outputs_data(frozen)
-            .build();
+        let opening = terms.data(false, initial).unwrap();
+        #[cfg(feature = "growth")]
+        let opening = if growth {
+            live::Head::opening(&terms)
+                .unwrap()
+                .data(&terms, false)
+                .unwrap()
+        } else {
+            opening
+        };
+        let tx = tx.output_data(opening.pack()).outputs_data(frozen).build();
         let tx = lab.ctx.complete_tx(tx);
         if let Some(point) = &released {
             assert_eq!(tx.inputs().get(1).unwrap().previous_output(), *point);
@@ -179,7 +199,10 @@ impl Sale {
         )
         .unwrap();
         let occupied = output.occupied_capacity(used).unwrap().as_u64() / CKB;
-        assert_eq!(occupied, 335 + 41 * count as u64);
+        assert_eq!(
+            occupied,
+            335 + 41 * count as u64 + if growth { 32 } else { 0 }
+        );
         println!("State occupied {occupied} CKB for {count} pair(s)");
         let cycles = lab.ctx.verify_tx(&tx, LIMIT).expect("open market");
         println!("Funded {count} pairs in {cycles} cycles");
@@ -492,3 +515,7 @@ fn allocations_are_derived_from_opening_and_capacity_is_conserved() {
     terms.funds = [u64::MAX, 1];
     assert!(terms.validate().is_err());
 }
+
+#[cfg(feature = "growth")]
+#[path = "evolution.rs"]
+mod evolution;

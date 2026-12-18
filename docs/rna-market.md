@@ -2,6 +2,8 @@
 
 `MORPHMX1` is an experimental CKB-VM profile for one to four [MORPHRN2](rna-core.md) assets. It has no production deployment. Each asset consists of one Spore and its RNA. A sale changes the recipient of both cells and the CKB paid to each party. An asset's own capacity remains in its cells. The application state stays frozen during custody. The buyer can resume application updates after settlement.
 
+The separate [growth profile](rna-growth.md) supports application events and CKB sales in one channel. It uses different binaries.
+
 ## Signed agreement
 
 Both funders approve the opening transaction with their wallet locks. Each contributes one empty, untyped CKB cell. They choose two compressed channel signing keys, their payout lock hashes, a positive relative block delay, a fixed lot order and a positive price per lot in shannons. Wallet lock hashes and channel signing keys are separate fields. Both parties should verify their key, payout lock, dispute delay and the full ordered manifest before funding.

@@ -280,3 +280,6 @@ pub fn parse_state(data: &[u8]) -> Result<(Terms, bool, Allocation)> {
     terms.check(body)?;
     Ok((terms, dispute == 1, body))
 }
+
+#[cfg(feature = "rna-growth")]
+pub mod live;

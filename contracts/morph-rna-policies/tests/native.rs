@@ -28,8 +28,11 @@ const CORE: &str = "morph-rna-core-type";
 const RULE: &str = "morph-rna-core-mutant";
 
 fn binary(name: &str) -> Bytes {
+    artifact(name, false)
+}
+fn artifact(name: &str, growth: bool) -> Bytes {
     let dir = if name.starts_with("morph-") {
-        "rna-v2"
+        if growth { "rna-growth" } else { "rna-v2" }
     } else {
         "rna-native"
     };
@@ -86,6 +89,11 @@ struct Lab {
 
 impl Lab {
     fn new<P: Policy>(name: &str, verification: Verification) -> Self {
+        Self::using::<P>(name, verification, false)
+    }
+
+    fn using<P: Policy>(name: &str, verification: Verification, growth: bool) -> Self {
+        let binary = |name| artifact(name, growth);
         let mut ctx = Context::default();
         let lock = ctx.deploy_cell(ALWAYS_SUCCESS.clone());
         let alice = ctx

@@ -3,11 +3,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 target=riscv64imac-unknown-none-elf
+flags=()
 export CARGO_TARGET_DIR="$PWD/target/rna-v2"
+if [[ ${1:-} == --growth ]]; then
+    flags=(--features growth)
+    export CARGO_TARGET_DIR="$PWD/target/rna-growth"
+fi
 export RUSTFLAGS="-C passes=lower-atomic --remap-path-prefix=$PWD=/morph --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
 unset CARGO_ENCODED_RUSTFLAGS MORPH_RNA_CORE_HASH
 out="$CARGO_TARGET_DIR/$target/release"
-build=(cargo build --locked --release --target "$target")
+build=(cargo build --locked --release --target "$target" "${flags[@]}")
 "${build[@]}" -p morph-rna-core --bin morph-rna-core-type
 MORPH_RNA_CORE_HASH=$(python3 - "$out/morph-rna-core-type" <<'PY'
 import hashlib, pathlib, sys

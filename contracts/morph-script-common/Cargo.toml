@@ -14,6 +14,7 @@ publish = false
 spore = []
 rna = ["spore"]
 rna-market = ["rna"]
+rna-growth = ["rna"]
 
 [dependencies]
 ckb-hash.workspace = true

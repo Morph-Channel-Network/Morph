@@ -6,6 +6,9 @@ license.workspace = true
 rust-version.workspace = true
 publish = false
 
+[features]
+growth = ["morph-script-common/rna-growth"]
+
 [dependencies]
 morph-script-common = { path = "../morph-script-common", features = ["rna-market"] }
 

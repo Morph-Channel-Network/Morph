@@ -97,6 +97,7 @@ impl Market {
         Err(RnaError::Shape)
     }
 
+    #[cfg(not(feature = "growth"))]
     fn read(&self, source: Source) -> Result<(Terms, bool, Allocation)> {
         require(
             owner(0, source)? == self.state
@@ -169,6 +170,7 @@ impl Market {
         self.tail(1 + 2 * terms.lots.len(), Output)
     }
 
+    #[cfg(not(feature = "growth"))]
     fn spend(&self, continues: bool) -> Result<()> {
         let (terms, disputing, old) = self.read(Input)?;
         let mut buf = [0; 1 + 128 + BODY];
@@ -227,7 +229,10 @@ impl Market {
 // exact market Type on input zero. That Type executes all settlement checks.
 pub fn verify(core_hex: &str) -> Result<()> {
     let script = load_script().map_err(shape)?;
+    #[cfg(not(feature = "growth"))]
     require(script.hash_type().as_slice() == [2])?;
+    #[cfg(feature = "growth")]
+    require(script.hash_type().as_slice() == [4])?;
     let raw = script.args().raw_data();
     if raw.len() == 40 {
         let ty = load_cell_type(0, Input)
@@ -255,3 +260,6 @@ pub fn verify(core_hex: &str) -> Result<()> {
         _ => Err(RnaError::Shape),
     }
 }
+
+#[cfg(feature = "growth")]
+mod live;

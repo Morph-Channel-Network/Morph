@@ -2,6 +2,8 @@
 
 `MORPHRN2` is an experimental CKB-VM profile. The [bilateral reference](spore-pair-review.md) uses `MORPHSP1` and its own encodings. Existing assets retain their original Type, rule, state and exit path. Neither experiment is part of the eight release contracts.
 
+The separate [growth profile](rna-growth.md) supports application events and CKB sales in one channel. It uses different binaries.
+
 ## What a developer deploys
 
 1. Use a reviewed Spore v3 deployment and the native rule built against the chosen RNA Core Data1 hash. The native rule requires the companion on mint and paired transfer. It rejects destruction.
