@@ -13,6 +13,7 @@ publish = false
 [features]
 spore = []
 rna = ["spore"]
+rna-market = ["rna"]
 
 [dependencies]
 ckb-hash.workspace = true

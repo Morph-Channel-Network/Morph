@@ -13,5 +13,6 @@ morph-script-common = { path = "../morph-script-common", features = ["rna"] }
 ckb-std.workspace = true
 
 [dev-dependencies]
+morph-rna-market = { path = "../morph-rna-market" }
 ckb-testtool.workspace = true
 k256.workspace = true

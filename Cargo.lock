@@ -5326,12 +5326,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "morph-rna-market"
+version = "0.1.0"
+dependencies = [
+ "ckb-std",
+ "morph-script-common",
+]
+
+[[package]]
 name = "morph-rna-policies"
 version = "0.1.0"
 dependencies = [
  "ckb-std",
  "ckb-testtool",
  "k256",
+ "morph-rna-market",
  "morph-script-common",
 ]
 

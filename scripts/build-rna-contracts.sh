@@ -18,4 +18,5 @@ export MORPH_RNA_CORE_HASH
 "${build[@]}" -p morph-rna-core --bin morph-rna-core-mutant
 # Application crates build *after* the core and rule are fixed.
 "${build[@]}" -p morph-rna-policies --bins
+"${build[@]}" -p morph-rna-market
 printf '%s\n' "$out"

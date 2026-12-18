@@ -6,6 +6,8 @@ use alloc::vec::Vec;
 use k256::ecdsa::{Signature, VerifyingKey, signature::hazmat::PrehashVerifier};
 
 pub use crate::spore_rna::{Result, RnaArgs, RnaError};
+#[cfg(feature = "rna-market")]
+pub mod market;
 #[cfg(target_arch = "riscv64")]
 pub mod runtime;
 

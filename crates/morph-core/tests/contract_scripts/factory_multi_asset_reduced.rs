@@ -783,6 +783,30 @@ fn factory_multi_asset_reduced_release_executes_with_one_member_after_all_member
         .context
         .verify_tx(&fixture.transaction, MAX_CYCLES)
         .expect("single-member release");
+    // Optional handoff to the independent RNA VM experiment. Preserve the
+    // actual transaction hash, payout index, lock, amount and empty data.
+    if let Some(path) = std::env::var_os("MORPH_TEST_RNA_RELEASE") {
+        use std::io::Write;
+        let payout = fixture.transaction.outputs().get(3).unwrap();
+        assert!(payout.type_().is_none());
+        assert_eq!(payout.lock(), fixture.base.template.locks[0]);
+        assert_eq!(
+            payout.capacity().as_slice(),
+            fixture.plan.payouts[0]
+                .value
+                .capacity()
+                .unwrap()
+                .to_le_bytes()
+        );
+        eprintln!(
+            "Factory CKB payout {}",
+            u64::from_le_bytes(payout.capacity().as_slice().try_into().unwrap())
+        );
+        std::fs::File::create_new(path)
+            .unwrap()
+            .write_all(fixture.transaction.data().as_slice())
+            .unwrap();
+    }
     eprintln!(
         "Factory reduced release cycles={cycles} bytes={}",
         fixture.transaction.data().as_slice().len()
